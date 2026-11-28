@@ -4,7 +4,8 @@ import { serializeStoryMapping } from './storyMappingEditor.js'
 const destinations = [
   { key: 'exposition', phase: /^(einleitung|einstieg)\b/i, task: /exposition/i },
   { key: 'erarbeitung', phase: /^hauptteil\b/i, task: /steigende handlung/i },
-  { key: 'hoehepunkt', phase: /^hauptteil\b/i, task: /höhepunkt/i },
+  { key: 'hoehepunkt', phase: /^hauptteil\b/i, task: /höhepunkt|erkenntnis/i },
+  { key: 'sicherung', phase: /^hauptteil\b/i, task: /sicherung/i },
   { key: 'katastrophe', phase: /^schluss\b/i, task: /katastrophe|lösung\s*:\s*abschluss/i }
 ]
 export function addSuggestedSubtasks(source, raw) {
@@ -19,7 +20,7 @@ export function addSuggestedSubtasks(source, raw) {
     if (!Array.isArray(values) || !values.length || values.length > 2 || values.some(value => typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value))) throw new Error(`Die Subtasks für ${destination.key} sind ungültig.`)
     const phases = map.phases.filter(phase => destination.phase.test(phase.title))
     const tasks = phases.flatMap(phase => phase.tasks.filter(task => destination.task.test(task.title)))
-    if (phases.length !== 1 || tasks.length !== 1) throw new Error('Das Grundgerüst muss die vier Dramaturgie-Karten eindeutig enthalten.')
+    if (phases.length !== 1 || tasks.length !== 1) throw new Error('Das Grundgerüst muss die fünf Dramaturgie-Karten eindeutig enthalten.')
     const existing = tasks[0].subtasks
     for (const value of values) if (!existing.some(item => item.replace(/^\s*\d+\.\d+\s*/, '').trim() === value.trim())) existing.push(value.trim())
   }

@@ -6,7 +6,7 @@ import { parseStoryMapping, storyMappingGrid } from './storyMapping.js'
 test('the four dramatic tasks remain in the requested phases and have information', () => {
   const source = '# Storymapping\n\n| Aktivität | Einleitung | Hauptteil | Schluss |\n| --- | --- | --- | --- |\n| Tasks | 1. Exposition | 2. Steigende Handlung (Erarbeitung)<br>3. Höhepunkt | 4. Katastrophe |'
   const map = parseStoryMapping(source)
-  assert.deepEqual(map.phases.map(phase => phase.tasks.length), [1, 2, 1])
+  assert.deepEqual(map.phases.map(phase => phase.tasks.length), [1, 3, 1])
   for (const phase of storyMappingGrid(map).phases) for (const task of phase.tasks) assert(dramaturgyInfo(task.title))
   assert.equal(dramaturgyInfo('1. Exposition').title, 'Exposition')
   assert.equal(dramaturgyInfo('eine andere Aufgabe'), null)

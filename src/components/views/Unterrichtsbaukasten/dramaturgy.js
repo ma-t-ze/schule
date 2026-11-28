@@ -7,7 +7,8 @@ const descriptions = [
   { pattern: /^schluss$/i, title: 'Schluss', headings: ['5. Katastrophe'] },
   { pattern: /^exposition(?:\s*:\s*der einstieg(?:\s*\(ca\.\s*5[–-]10 minuten\))?)?$/i, title: 'Exposition', headings: ['1. Exposition:'] },
   { pattern: /^steigende handlung(?:\s*(?:\(erarbeitung\)|:\s*erarbeitung))?$/i, title: 'Steigende Handlung (Erarbeitung)', headings: ['2. Steigende Handlung:'] },
-  { pattern: /^höhepunkt(?:\s*:\s*sicherung\s*&\s*erkenntnisgewinn)?$/i, title: 'Höhepunkt', headings: ['3. Höhepunkt'] },
+  { pattern: /^(?:erkenntnis|höhepunkt(?:\s*:\s*sicherung\s*&\s*erkenntnisgewinn)?)$/i, title: 'Höhepunkt', headings: ['3. Höhepunkt'] },
+  { pattern: /^sicherung$/i, title: 'Sicherung', headings: [] },
   { pattern: /^(?:katastrophe(?:\s*\/\s*lösung)?|lösung\s*:\s*abschluss\s*&\s*ausblick)$/i, title: 'Katastrophe / Lösung', headings: ['5. Katastrophe'] }
 ]
 export function dramaturgyInfo(value) {
@@ -28,10 +29,11 @@ export function displayDramaturgyTask(value) {
 }
 
 const storyExamples = {
-  Exposition: 'Eine Katze entdeckt eine Maus im Garten und schleicht sich an.',
-  'Steigende Handlung (Erarbeitung)': 'Die Maus flieht und gerät in ein Netz. Die Katze kommt näher.',
-  'Höhepunkt': 'Die Katze zögert – dann befreit sie die Maus aus dem Netz.',
-  'Katastrophe / Lösung': 'Die Maus läuft davon. Seitdem teilen sich beide den Garten.'
+  Exposition: 'Verschiedene Rottöne betrachten und beschreiben, worin sie sich unterscheiden.',
+  'Steigende Handlung (Erarbeitung)': 'Im Grafikprogramm untersuchen, wie Rot heller, dunkler, kräftiger oder unbunter wird, und Farbreihen erstellen.',
+  'Höhepunkt': 'Die Farbreihen vergleichen und die Farbmerkmale Helligkeit und Sättigung gemeinsam herausarbeiten.',
+  Sicherung: 'Die Definitionen festhalten und neue Farbbeispiele anhand von Helligkeit und Sättigung beschreiben.',
+  'Katastrophe / Lösung': 'Die Rottöne vom Einstieg erneut betrachten und ihre Unterschiede mit den Fachbegriffen erklären.'
 }
 export function dramaturgyExample(value) {
   return storyExamples[dramaturgyInfo(value)?.title] || ''

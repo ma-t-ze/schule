@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { addSuggestedSubtasks, replaceEntrySubtasks, replaceTaskSubtasks } from './lessonSubtasks.js'
 import { parseStoryMapping } from './storyMapping.js'
 const source = '# Mein Unterricht\n\n| Aktivität | Einleitung | Hauptteil | Schluss |\n| --- | --- | --- | --- |\n| Tasks | 1. Exposition | 2. Steigende Handlung (Erarbeitung)<br>3. Höhepunkt | 4. Katastrophe |\n| Subtasks zu Task 1 | 1.1 Vorhandene Idee | | |'
-const suggestion = { titel: 'Zeichen verstehen', exposition: ['Als Schüler will ich beobachten.'], erarbeitung: ['Als Schüler will ich vergleichen.'], hoehepunkt: ['Als Schüler will ich Ergebnisse sichern.'], katastrophe: ['Als Schüler will ich reflektieren.'] }
-test('adds subtasks to the existing four tasks without losing existing content', () => {
+const suggestion = { titel: 'Zeichen verstehen', exposition: ['Als Schüler will ich beobachten.'], erarbeitung: ['Als Schüler will ich vergleichen.'], hoehepunkt: ['Als Schüler will ich Ergebnisse sichern.'], sicherung: ['Als Schüler will ich Ergebnisse festhalten.'], katastrophe: ['Als Schüler will ich reflektieren.'] }
+test('adds subtasks to the existing five tasks without losing existing content', () => {
   const before = parseStoryMapping(source)
   const after = parseStoryMapping(addSuggestedSubtasks(source, JSON.stringify(suggestion)))
   assert.equal(after.title, 'Zeichen verstehen')
   assert.deepEqual(after.phases.map(p => p.title), before.phases.map(p => p.title))
-  assert.deepEqual(after.phases.map(p => p.tasks.map(t => t.title.replace(/\*\*/g, ''))), before.phases.map(p => p.tasks.map(t => t.title)))
+  assert.deepEqual(after.phases.map(p => p.tasks.map(t => t.title.replace(/\*\*/g, '').replace(/^\d+\.\s*/, ''))), before.phases.map(p => p.tasks.map(t => t.title.replace(/^\d+\.\s*/, ''))))
   assert(after.phases[0].tasks[0].subtasks.some(item => item.includes('Vorhandene Idee')))
   assert(after.phases[0].tasks[0].subtasks.some(item => item.includes('beobachten')))
   assert(after.phases[1].tasks[1].subtasks.some(item => item.includes('sichern')))

@@ -88,6 +88,14 @@ export function parseStoryMapping(source) {
       extraRows.push({ label, values: phases.map(phase => ({ phase: phase.title, text: row[phase.column] || '' })).filter(item => item.text.trim()) })
     }
   }
+  // Older drafts combined the two steps; keep their content on Erkenntnis.
+  for (const phase of phases) {
+    const index = phase.tasks.findIndex(task => /^(?:\d+[.)]\s*)?höhepunkt(?:\s*:\s*sicherung\s*&\s*erkenntnisgewinn)?$/i.test(task.title.replace(/\*\*/g, '').trim()))
+    if (index >= 0) {
+      phase.tasks[index].title = 'Erkenntnis'
+      phase.tasks.splice(index + 1, 0, { id: `${phase.id}-sicherung`, number: null, title: 'Sicherung', subtasks: [], annotations: [] })
+    }
+  }
   const heading = lines.slice(0, headerIndex).find(line => /^#\s+/.test(line))
   const summary = lines.slice(0, headerIndex).filter(line => line.trim() && line !== heading)
   return { title: heading ? heading.replace(/^#\s+/, '') : 'Storymapping', summary, phases, extraRows, remainder: lines.slice(end).join('\n').trim() }

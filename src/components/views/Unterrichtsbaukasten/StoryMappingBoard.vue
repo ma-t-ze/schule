@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, reactive, watch } from 'vue'
+import { computed, ref, reactive, watch, nextTick, onBeforeUnmount } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
@@ -14,13 +14,38 @@ import { classes, learningArrangements } from './planning.js'
 import StoryText from './StoryText.vue'
 import StoryCard from './StoryCard.vue'
 import { displayDramaturgyTask, dramaturgyInfo } from './dramaturgy.js'
-import { applyStoryTiming, isTimingRow, timeForTask } from './storyTiming.js'
+import { applyStoryTiming, isTimingRow, timeForTask, taskWidthMinutes } from './storyTiming.js'
 import { parseStoryMapping, storyMappingGrid, storyPhaseHeading, storyPhaseContent } from './storyMapping.js'
 import { phaseDetails, serializeStoryMapping, changeStoryCard, addStoryCard, deleteStoryCard, moveStoryCard } from './storyMappingEditor.js'
 const props = defineProps({ text: { type: String, default: '' }, expanded: Boolean, readonly: Boolean, history: { type: Array, default: null }, entryIds: { type: Array, default: () => [] }, entryGuidance: { type: String, default: '' }, taskGuidance: { type: Object, default: () => ({}) }, classIds: { type: Array, default: () => [] }, arrangement: { type: String, default: '' }, arrangementDescriptions: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['update:text', 'update:entryIds', 'update:entryGuidance', 'adjust-entry', 'update:taskGuidance', 'adjust-task', 'update:classIds', 'update:arrangement'])
 const map = computed(() => parseStoryMapping(props.text))
 const grid = computed(() => storyMappingGrid(map.value))
+const boardElement = ref(null)
+const taskHeaderHeight = ref(0)
+let headerObserver
+watch(grid, async () => {
+  await nextTick()
+  headerObserver?.disconnect()
+  const headers = [...(boardElement.value?.querySelectorAll('.task-card .card-header-inner') || [])]
+  const measure = () => { taskHeaderHeight.value = Math.max(0, ...headers.map(header => header.getBoundingClientRect().height)) }
+  measure()
+  if (typeof ResizeObserver !== 'undefined') {
+    headerObserver = new ResizeObserver(measure)
+    headers.forEach(header => headerObserver.observe(header))
+  }
+}, { immediate: true, flush: 'post' })
+onBeforeUnmount(() => headerObserver?.disconnect())
+const timeline = computed(() => {
+  const tasks = grid.value.phases.flatMap(phase => phase.tasks.map(task => ({ ...task, phase: storyPhaseHeading(phase.title), minutes: timeForTask(map.value, task.title) })))
+  const weights = grid.value.phases.flatMap(phase => phase.tasks.length ? phase.tasks.map(task => taskWidthMinutes(map.value, task)) : [6])
+  const minimum = Math.min(...weights)
+  const columns = weights.map(weight => 120 * weight / minimum)
+  const total = columns.reduce((sum, width) => sum + width, 0) + Math.max(0, columns.length - 1) * 16
+  const peakIndex = tasks.findIndex(task => dramaturgyInfo(task.title)?.title === 'Höhepunkt')
+  const peak = peakIndex < 0 ? total * 0.6 : columns.slice(0, peakIndex).reduce((sum, width) => sum + width, 0) + peakIndex * 16 + columns[peakIndex] / 2
+  return { columns, total, peak }
+})
 const activeEntry = ref(null)
 const activeArrangement = ref(null)
 const arrangementInfoOpen = ref(false)
@@ -35,7 +60,7 @@ const durationError = ref('')
 const visibleExtraRows = computed(() => (map.value?.extraRows || []).filter(row => !isTimingRow(row)))
 watch(() => props.text, () => {
   const timingRows = (map.value?.extraRows || []).filter(isTimingRow)
-  if (timingRows.length !== 4) { durationMinutes.value = null; return }
+  if (timingRows.length !== 5) { durationMinutes.value = null; return }
   const values = timingRows.map(row => Number(row.values[0]?.text))
   durationMinutes.value = values.every(value => Number.isInteger(value) && value > 0) ? values.reduce((sum, value) => sum + value, 0) : null
 }, { immediate: true })
@@ -159,8 +184,8 @@ function dropCard(target) {
     <div class="duration-actions"><Button :label="durationMinutes ? `Unterrichtsdauer · ${durationMinutes} Min.` : 'Unterrichtsdauer'" outlined size="small" aria-haspopup="dialog" :disabled="readonly" @click="durationDialog = true" /><Button label="Auf Storymapping anwenden" size="small" :disabled="readonly || !durationMinutes" @click="applyDuration" /></div>
     <p v-if="durationError" class="editor-error" role="alert">{{ durationError }}</p>
     <Dialog v-model:visible="durationDialog" header="Unterrichtsdauer" modal dismissable-mask :style="{ width: 'min(460px, calc(100vw - 32px))' }"><fieldset class="duration-choices"><legend>Dauer in Minuten</legend><div v-for="minutes in [45, 90, 135, 180]" :key="minutes" class="duration-choice"><RadioButton v-model="durationMinutes" :input-id="`story-duration-${minutes}`" name="story-duration" :value="minutes" /><label :for="`story-duration-${minutes}`">{{ minutes }} Minuten</label></div></fieldset><template #footer><Button label="Fertig" @click="durationDialog = false" /></template></Dialog>
-    <div v-if="grid.columnCount" class="board-scroll" tabindex="0" role="region" aria-label="Storymapping von links nach rechts">
-      <div class="phase-track" :style="{ gridTemplateColumns: `repeat(${grid.columnCount}, minmax(240px, 1fr))`, minWidth: `${grid.columnCount * 240 + (grid.columnCount - 1) * 16}px` }">
+    <div v-if="grid.columnCount" ref="boardElement" class="board-scroll" :style="{ '--task-header-height': `${taskHeaderHeight}px` }" tabindex="0" role="region" aria-label="Storymapping von links nach rechts">
+      <div class="phase-track" :style="{ gridTemplateColumns: timeline.columns.map(width => `minmax(${width}px, ${width}fr)`).join(' '), minWidth: `${timeline.total}px` }">
         <section v-for="phase in grid.phases" :key="phase.id" class="story-phase">
           <div class="phase-heading-cell" :style="{ gridColumn: `${phase.start} / span ${phase.span}`, gridRow: 1 }"><h4 class="phase-label">{{ storyPhaseHeading(phase.title) }}</h4></div>
           <StoryCard kind="activity" :text="storyPhaseContent(phase.title) || storyPhaseHeading(phase.title)" :label="`Aktivität ${phase.phaseIndex + 1}`" :readonly="readonly" :style="{ gridColumn: `${phase.start} / span ${phase.span}`, gridRow: 2 }" @edit="openEditor('edit', { kind: 'phase', phase: phase.phaseIndex })" @move="openEditor('move', { kind: 'phase', phase: phase.phaseIndex })" @delete="remove({ kind: 'phase', phase: phase.phaseIndex })" @drag-start="startDrag($event, { kind: 'phase', phase: phase.phaseIndex })" @drag-end="dragging = null" @drop="dropCard({ kind: 'phase', phase: phase.phaseIndex })" />
@@ -174,39 +199,29 @@ function dropCard(target) {
               <p class="entry-caption">{{ entryTemplates.filter(item => selectedEntries.includes(item.id)).map(item => item.label).join(', ') || 'Einstieg frei vorschlagen lassen' }}</p>
 
             </div>
-            <div v-if="dramaturgyInfo(task.title)?.title === 'Steigende Handlung (Erarbeitung)'" class="entry-selection" :style="{ gridColumn: task.column, gridRow: 4 }">
+            <div v-if="dramaturgyInfo(task.title)?.title === 'Steigende Handlung (Erarbeitung)'" class="entry-selection" :style="{ gridColumn: `${task.column} / ${phase.start + phase.span}`, gridRow: 4 }">
               <Panel header="Lehr-Lern-Arrangement" toggleable collapsed>
                 <div v-for="(name, index) in learningArrangements" :key="name" class="entry-option"><Checkbox :input-id="`story-arrangement-${index}`" :model-value="arrangement === name" binary :disabled="readonly" :aria-label="`${name} auswählen`" @update:model-value="selected => emit('update:arrangement', selected ? name : '')" /><Button :label="name" text class="entry-info" aria-haspopup="dialog" @click="showArrangementInfo(name)" /></div>
               </Panel>
               <p class="entry-caption">{{ arrangement || 'Noch kein Arrangement ausgewählt' }}</p>
 
             </div>
-            <div v-if="dramaturgyInfo(task.title)?.title === 'Exposition'" class="entry-selection" :style="{ gridColumn: task.column, gridRow: 5 }">
-              <label class="entry-guidance-label" for="entry-guidance">Weitere Informationen zum Einstieg</label>
-              <Textarea id="entry-guidance" :model-value="entryGuidance" :disabled="readonly" rows="3" auto-resize @update:model-value="emit('update:entryGuidance', $event)" />
-              <Button label="Subtasks anpassen" size="small" class="entry-adjust" :disabled="readonly || !entryGuidance.trim()" @click="emit('adjust-entry')" />
-            </div>
-            <div v-if="dramaturgyInfo(task.title)?.title === 'Steigende Handlung (Erarbeitung)'" class="entry-selection" :style="{ gridColumn: task.column, gridRow: 5 }">
-              <label class="entry-guidance-label" for="guidance-erarbeitung">Weitere Informationen zur Erarbeitung</label>
-              <Textarea id="guidance-erarbeitung" :model-value="taskGuidance.erarbeitung || ''" :disabled="readonly" rows="3" auto-resize @update:model-value="emit('update:taskGuidance', { ...taskGuidance, erarbeitung: $event })" />
-              <Button label="Subtasks anpassen" size="small" class="entry-adjust" :disabled="readonly || !(taskGuidance.erarbeitung || '').trim()" @click="emit('adjust-task', 'erarbeitung')" />
-
-            </div>
-            <div v-if="['Höhepunkt', 'Katastrophe / Lösung'].includes(dramaturgyInfo(task.title)?.title)" class="entry-selection" :style="{ gridColumn: task.column, gridRow: 5 }">
-              <label class="entry-guidance-label" :for="`guidance-${dramaturgyInfo(task.title).title === 'Höhepunkt' ? 'hoehepunkt' : 'katastrophe'}`">Weitere Informationen zu {{ dramaturgyInfo(task.title).title === 'Höhepunkt' ? 'Erkenntnisgewinn' : 'Lösung' }}</label>
-              <Textarea v-if="dramaturgyInfo(task.title).title === 'Höhepunkt'" id="guidance-hoehepunkt" :model-value="taskGuidance.hoehepunkt || ''" :disabled="readonly" rows="3" auto-resize @update:model-value="emit('update:taskGuidance', { ...taskGuidance, hoehepunkt: $event })" />
-              <Textarea v-else id="guidance-katastrophe" :model-value="taskGuidance.katastrophe || ''" :disabled="readonly" rows="3" auto-resize @update:model-value="emit('update:taskGuidance', { ...taskGuidance, katastrophe: $event })" />
-              <Button v-if="dramaturgyInfo(task.title).title === 'Höhepunkt'" label="Subtasks anpassen" size="small" class="entry-adjust" :disabled="readonly || !(taskGuidance.hoehepunkt || '').trim()" @click="emit('adjust-task', 'hoehepunkt')" />
-              <Button v-else label="Subtasks anpassen" size="small" class="entry-adjust" :disabled="readonly || !(taskGuidance.katastrophe || '').trim()" @click="emit('adjust-task', 'katastrophe')" />
-            </div>
             <div class="subtask-stack"><StoryCard v-for="subtask in task.subtasks" :key="subtask.number" kind="subtask" :text="subtask.text" :number="subtask.number" :label="`Subtask ${subtask.number}`" :readonly="readonly" :style="{ gridColumn: task.column, gridRow: subtask.row + 2 }" @edit="openEditor('edit', { kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" @move="openEditor('move', { kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" @delete="remove({ kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" @drag-start="startDrag($event, { kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" @drag-end="dragging = null" @drop="dropCard({ kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" /></div>
             <button v-if="!readonly" type="button" class="add-subtask" :style="{ gridColumn: task.column, gridRow: task.subtasks.length + 7 }" :aria-label="`Subtask zu Task ${task.displayNumber} hinzufügen`" @click="openEditor('add', { kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex })">+ Subtask hinzufügen</button>
           </section></div>
         </section>
-        <div class="timeline-divider" aria-hidden="true"></div>
+        <div class="timeline-curve" role="img" aria-label="Spannungsbogen mit Höhepunkt bei der Erkenntnis">
+          <svg :viewBox="`0 0 ${timeline.total} 240`" preserveAspectRatio="none" aria-hidden="true">
+            <path :d="`M 0 230 C ${timeline.peak * 0.42} 230, ${timeline.peak * 0.72} 12, ${timeline.peak} 12 C ${timeline.peak + (timeline.total - timeline.peak) * 0.4} 12, ${timeline.peak + (timeline.total - timeline.peak) * 0.32} 230, ${timeline.total} 230 L ${timeline.total} 240 L 0 240 Z`" fill="#e8f3f8" />
+            <path :d="`M 0 230 C ${timeline.peak * 0.42} 230, ${timeline.peak * 0.72} 12, ${timeline.peak} 12 C ${timeline.peak + (timeline.total - timeline.peak) * 0.4} 12, ${timeline.peak + (timeline.total - timeline.peak) * 0.32} 230, ${timeline.total} 230`" fill="none" stroke="#579bb9" stroke-width="4" vector-effect="non-scaling-stroke" />
+          </svg>
+          <span class="peak-dot" :style="{ left: `${timeline.peak / timeline.total * 100}%` }" aria-hidden="true"></span>
+          <span :style="{ left: `${timeline.peak / timeline.total * 100}%` }">Höhepunkt</span>
+        </div>
       </div>
     </div>
     <p v-else class="empty-board">Noch keine Aktivitäten vorhanden. Füge über „Neue Karte“ eine Aktivität hinzu.</p>
+    <details v-if="!expanded" class="reference-example"><summary>Beispiel als Referenz: Unterrichtsdramaturgie – Farbmerkmale</summary><p>Das Beispiel zeigt eine 45-minütige Unterrichtsstunde mit Einstieg, Erarbeitung, Erkenntnis, Sicherung und Abschluss.</p><a href="/material/unterrichtsbaukasten/unterrichtsdramaturgie-farbmerkmale.pdf" target="_blank" rel="noopener">Beispiel als PDF öffnen</a><iframe src="/material/unterrichtsbaukasten/unterrichtsdramaturgie-farbmerkmale.pdf#view=FitH" title="Beispiel Unterrichtsdramaturgie Farbmerkmale"></iframe></details>
     <details v-if="visibleExtraRows.length" class="story-notes"><summary>Ergänzende Angaben</summary><section v-for="row in visibleExtraRows" :key="row.label"><h4>{{ row.label }}</h4><p v-for="value in row.values" :key="value.phase"><strong>{{ value.phase }}: </strong><StoryText :text="value.text" /></p></section></details>
     <section v-if="map.remainder" class="story-notes" aria-label="Ergänzungen zum Storymapping"><template v-for="(line, index) in map.remainder.split('\n').filter(line => line.trim())" :key="index"><h4 v-if="/^#{1,6}\s/.test(line)"><StoryText :text="line.replace(/^#{1,6}\s+/, '')" /></h4><p v-else><StoryText :text="line" /></p></template></section>
     <div class="output-placeholder" aria-label="Ausgabedokumente">
@@ -238,7 +253,7 @@ function dropCard(target) {
   <p v-else class="story-fallback">Dieser Entwurf lässt sich noch nicht als Storymapping darstellen. Du kannst den vollständigen Text darunter bearbeiten oder ihn mit der aktuellen Storymapping-Vorgabe neu entwerfen.</p>
 </template>
 <style scoped>
-.story-mapping { margin-top: 24px; background: white; border: 1px solid #d6dfd3; border-radius: 14px; padding: 20px; }
+.story-mapping { min-width: 0; max-width: 100%; box-sizing: border-box; margin-top: 24px; background: white; border: 1px solid #d6dfd3; border-radius: 14px; padding: 20px; }
 .story-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .story-title-area { min-width: 0; flex: 1; }
 .story-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
@@ -265,11 +280,26 @@ function dropCard(target) {
 .duration-choice { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
 .duration-choice label { cursor: pointer; }
 .duration-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
-.board-scroll { overflow-x: auto; padding: 4px 2px 14px; }
+.dramaturgy-scroll { overflow-x: auto; margin: 12px 0 20px; }
+.dramaturgy-overview { min-width: 700px; }
+.overview-phases, .overview-steps { display: flex; gap: 4px; }
+.overview-phase, .overview-step { min-width: 0; text-align: center; border-radius: 5px; padding: 10px 4px; overflow-wrap: anywhere; }
+.overview-phase { background: #a8ca80; }
+.overview-step { background: #91c9df; margin-top: 5px; }
+.overview-step small { display: block; margin-top: 5px; }
+.tension-curve { display: block; width: 100%; height: 150px; }
+.curve-caption { color: #527684; font-size: 13px; text-align: center; }
+.reference-example { margin-top: 24px; border-top: 1px solid #dce3d9; padding-top: 16px; }
+.reference-example summary { cursor: pointer; font-weight: 600; }
+.reference-example iframe { display: block; width: 100%; height: 650px; margin-top: 12px; border: 1px solid #dce3d9; }
+.board-scroll { max-width: 100%; min-width: 0; overflow-x: auto; padding: 4px 2px 14px; }
 .phase-track { display: grid; column-gap: 16px; row-gap: 16px; align-items: stretch; }
 .story-phase, .task-track, .story-task, .subtask-stack { display: contents; }
 .phase-label { margin: 0; text-align: center; font-size: 18px; font-weight: 600; line-height: 1.5; text-transform: capitalize; }
-.timeline-divider { grid-column: 1 / -1; grid-row: 6; height: 2px; background: #a4aaa4; margin: 4px 0; }
+.timeline-curve { grid-column: 1 / -1; grid-row: 6; height: 240px; position: relative; }
+.timeline-curve svg { display: block; width: 100%; height: 100%; }
+.timeline-curve span { position: absolute; top: 30px; transform: translateX(-50%); font-size: 14px; }
+.timeline-curve .peak-dot { top: 6px; width: 12px; height: 12px; border-radius: 50%; background: #579bb9; }
 .phase-heading-cell { display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 10px; }
 .phase-heading-cell :deep(.p-button) { font-size: 13px; }
 .empty-task { padding: 18px; border: 1px dashed #aab9a2; border-radius: 6px; display: grid; place-items: center; }

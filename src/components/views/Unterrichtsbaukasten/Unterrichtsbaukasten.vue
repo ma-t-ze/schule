@@ -70,7 +70,7 @@ const emptyStoryMapping = `# Storymapping
 
 | Aktivität | Einleitung | Hauptteil | Schluss |
 | --- | --- | --- | --- |
-| Tasks | 1. Exposition: Der Einstieg | 2. Steigende Handlung: Erarbeitung<br>3. Höhepunkt: Sicherung & Erkenntnisgewinn | 4. Lösung: Abschluss & Ausblick |
+| Tasks | 1. Exposition: Der Einstieg | 2. Steigende Handlung: Erarbeitung<br>3. Erkenntnis<br>4. Sicherung | 5. Lösung: Abschluss & Ausblick |
 `
 const visibleStoryMapping = computed({
   get: () => lessonDraft.value.trim() ? lessonDraft.value : emptyStoryMapping,
@@ -110,7 +110,7 @@ const zienernInstructions = `Zienere das folgende Lernziel. Leite daraus ab, wel
 const automaticPrompt = computed(() => {
   if (workflowStep.value === 'goal') return `Formuliere ein konkretes, überprüfbares Lernziel auf Deutsch. Gib ausschließlich das Lernziel aus.\n\n${basicPreparationContext(form)}\nKlasse: ${classes.filter(item => classIds.value.includes(item.id)).map(item => item.label).join(', ') || 'nicht angegeben'}`
   if (workflowStep.value === 'features') return `Zienere das folgende Lernziel und gib die Merkmale als bearbeitbare Liste aus.\n\n${basicPreparationContext(form)}\nLernziel: ${form.goal}`
-  if (workflowStep.value === 'lesson') return `Schlage einen kurzen, prägnanten Unterrichtstitel vor und ergänze das bestehende Storymapping um konkrete Subtasks passend zu Lernziel und Angaben. Die Aktivitäten und Tasks Exposition, Steigende Handlung (Erarbeitung), Höhepunkt und Lösung: Abschluss & Ausblick bleiben unverändert. Gib ausschließlich ein JSON-Objekt ohne Markdown zurück, mit genau diesen fünf Schlüsseln: "titel", "exposition", "erarbeitung", "hoehepunkt", "katastrophe". "titel" enthält den kurzen Unterrichtstitel als einzeilige Zeichenkette. Jeder der vier anderen Werte ist ein Array mit ein bis zwei kurzen, unterschiedlichen Sätzen aus Schülersicht im Muster „Als Schüler will ich …“. Erfinde keine Materialien oder Links. Berücksichtige bereits vorhandene Subtasks und vermeide Wiederholungen.
+  if (workflowStep.value === 'lesson') return `Schlage einen kurzen, prägnanten Unterrichtstitel vor und ergänze das bestehende Storymapping um konkrete Subtasks passend zu Lernziel und Angaben. Die Aktivitäten und Tasks Exposition, Steigende Handlung (Erarbeitung), Erkenntnis, Sicherung und Lösung: Abschluss & Ausblick bleiben unverändert. Gib ausschließlich ein JSON-Objekt ohne Markdown zurück, mit genau diesen sechs Schlüsseln: "titel", "exposition", "erarbeitung", "hoehepunkt", "sicherung", "katastrophe". "titel" enthält den kurzen Unterrichtstitel als einzeilige Zeichenkette. Jeder der fünf anderen Werte ist ein Array mit ein bis zwei kurzen, unterschiedlichen Sätzen aus Schülersicht im Muster „Als Schüler will ich …“. Erfinde keine Materialien oder Links. Berücksichtige bereits vorhandene Subtasks und vermeide Wiederholungen.
 
 ${basicPreparationContext(form)}
 Klasse: ${classes.filter(item => classIds.value.includes(item.id)).map(item => item.label).join(', ') || 'nicht angegeben'}
