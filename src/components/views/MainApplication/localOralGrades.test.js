@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseGrades, serializeGrades, mergeGrades, validGradeDate, gradeStorageKey, gradeType, gradesForStudent } from './localOralGrades.js'
+import { hasFixedWrittenSlots, writtenSlots } from './localOralGrades.js'
+
+test('3BKGD1/1 MET has four written exam slots', () => {
+  assert.equal(hasFixedWrittenSlots('3bkgd1-1-met'), true)
+  assert.deepEqual(writtenSlots('3bkgd1-1-met'), [1, 2, 3, 4])
+})
 const entry = { id: 'grade-1', studentId: 'student-1', date: '2026-11-06', grade: '2+', note: 'Beitrag', updatedAt: 100, deleted: false }
 const encode = entries => serializeGrades('test-class', 'Testklasse', [{ id: 'student-1', name: 'Testperson' }], entries)
 test('local files retain grades and identify the class', () => {

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile, rename, unlink, rmdir } from 'node:fs/promises'
 import path from 'node:path'
 import { createLocalAttendanceStore } from './localAttendanceStore.js'
-import { parseGrades, serializeGrades, validateWeights, validateFinalGrades } from '../src/components/views/MainApplication/localOralGrades.js'
+import { parseGrades, serializeGrades, validateWeights, validateFinalGrades, validateParticipationComments, validateParticipationCriteria } from '../src/components/views/MainApplication/localOralGrades.js'
 
 const digest = text => createHash('sha256').update(text).digest('hex')
 const missing = error => error.code === 'ENOENT'
@@ -20,11 +20,15 @@ export function createLocalGradeStore(root) {
       const text = await readFile(path.join(directory, `Noten_${classId}.json`), 'utf8')
       const weights = JSON.parse(text).weights ?? null
       const finalGrades = JSON.parse(text).finalGrades ?? {}
+      const participationComments = JSON.parse(text).participationComments ?? {}
+      const participationCriteria = JSON.parse(text).participationCriteria ?? {}
+      if (!validateParticipationComments(participationComments)) throw new Error('Ungültige Kommentare.')
+      if (!validateParticipationCriteria(participationCriteria)) throw new Error('Ungültige Bewertungskriterien.')
       const writtenResetAt = JSON.parse(text).writtenResetAt ?? null
       if (writtenResetAt !== null && (!Number.isSafeInteger(writtenResetAt) || writtenResetAt < 0)) throw new Error('Ungültiger Notenstand.')
       if (weights !== null && !validateWeights(weights)) throw new Error('Ungültige Gewichtung.')
       if (!validateFinalGrades(finalGrades)) throw new Error('Ungültige Endnoten.')
-      return { entries: parseGrades(text, classId), revision: digest(text), ...(weights ? { weights } : {}), finalGrades, ...(writtenResetAt !== null ? { writtenResetAt } : {}) }
+      return { entries: parseGrades(text, classId), revision: digest(text), ...(weights ? { weights } : {}), finalGrades, participationComments, participationCriteria, ...(writtenResetAt !== null ? { writtenResetAt } : {}) }
     } catch (error) {
       if (missing(error)) return { entries: [], revision: null }
       throw error
@@ -35,6 +39,8 @@ export function createLocalGradeStore(root) {
     const entries = parseGrades(JSON.stringify(payload), classId)
     if (payload.weights != null && !validateWeights(payload.weights)) throw new Error('Ungültige Gewichtung.')
     if (payload.finalGrades != null && !validateFinalGrades(payload.finalGrades)) throw new Error('Ungültige Endnoten.')
+    if (payload.participationComments != null && !validateParticipationComments(payload.participationComments)) throw new Error('Ungültige Kommentare.')
+    if (payload.participationCriteria != null && !validateParticipationCriteria(payload.participationCriteria)) throw new Error('Ungültige Bewertungskriterien.')
     if (payload.writtenResetAt != null && (!Number.isSafeInteger(payload.writtenResetAt) || payload.writtenResetAt < 0)) throw new Error('Ungültiger Notenstand.')
     await mkdir(directory, { recursive: true, mode: 0o700 })
     const lock = path.join(directory, `.lock-${classId}`)
@@ -46,7 +52,7 @@ export function createLocalGradeStore(root) {
     try {
       const existing = await read(classId)
       if (payload.revision !== existing.revision) throw Object.assign(new Error('Die Datei wurde inzwischen geändert. Bitte „Dateistand laden“ anklicken und erneut speichern.'), { status: 409 })
-      const text = serializeGrades(classId, classroom.title, classroom.students, entries, payload.weights ?? null, payload.finalGrades ?? {}, payload.writtenResetAt ?? null)
+      const text = serializeGrades(classId, classroom.title, classroom.students, entries, payload.weights ?? null, payload.finalGrades ?? {}, payload.writtenResetAt ?? null, payload.participationComments ?? {}, payload.participationCriteria ?? {})
       temporary = path.join(directory, `.tmp-${randomUUID()}`)
       await writeFile(temporary, text, { flag: 'wx', mode: 0o600 })
       await rename(temporary, path.join(directory, `Noten_${classId}.json`))

@@ -44,7 +44,7 @@ onMounted(load)
     <fieldset v-if="item" :disabled="busy">
       <template v-for="[key, label] in fields" :key="key">
       <label class="check-row">
-        <Checkbox v-model="item[key]" binary :disabled="busy" @update:model-value="status = ''" />
+        <Checkbox v-model="item[key]" binary :disabled="busy" @update:model-value="status = ''; if (key === 'written') save()" />
         <span>{{ label }}</span>
       </label>
       </template>

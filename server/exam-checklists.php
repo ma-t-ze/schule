@@ -36,9 +36,10 @@ session_write_close();
 $keys = ['3bkgd1-1-met' => 4, '3bkgd1-1-grd' => 4, '3tgg1-2' => 5, '3tgg2' => 2, '1bfd1-bpk' => 2];
 $input = $method === 'POST' ? json_decode(file_get_contents('php://input', false, null, 0, 20001), true) : $_GET;
 if (!is_array($input)) respond(422, ['error' => 'Ungültige Anfrage.']);
+$summary = $method === 'GET' && ($input['summary'] ?? '') === '1';
 $key = $input['exam_key'] ?? '';
-if (!is_string($key) || !preg_match('/^2026-27-(3bkgd1-1-met|3bkgd1-1-grd|3tgg1-2|3tgg2|1bfd1-bpk)-([1-5])$/D', $key, $parts) || (int)$parts[2] > $keys[$parts[1]]) respond(422, ['error' => 'Ungültige Klassenarbeit.']);
-$fields = ['announced', 'materials', 'teams_announced', 'handed_out', 'accommodation'];
+if (!$summary && (!is_string($key) || !preg_match('/^2026-27-(3bkgd1-1-met|3bkgd1-1-grd|3tgg1-2|3tgg2|1bfd1-bpk)-([1-5])$/D', $key, $parts) || (int)$parts[2] > $keys[$parts[1]])) respond(422, ['error' => 'Ungültige Klassenarbeit.']);
+$fields = ['announced', 'materials', 'teams_announced', 'handed_out', 'accommodation', 'written'];
 if ($method === 'POST') {
     foreach ($fields as $field) if (!is_bool($input[$field] ?? null)) respond(422, ['error' => 'Ungültige Checkbox.']);
     $names = $input['makeup_names'] ?? null;
@@ -48,10 +49,16 @@ if ($method === 'POST') {
 try {
     $config = require __DIR__ . '/database-config.php';
     $db = new PDO('mysql:host=' . $config['host'] . ';port=' . (int)($config['port'] ?? 3306) . ';dbname=' . $config['name'] . ';charset=utf8mb4', $config['user'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+    if ($summary) {
+        $rows = $db->query("SELECT exam_key, written FROM school_exam_checklists WHERE exam_key LIKE '2026-27-%'")->fetchAll();
+        $items = [];
+        foreach ($rows as $row) $items[$row['exam_key']] = (bool)$row['written'];
+        respond(200, ['items' => $items]);
+    }
     if ($method === 'GET') {
-        $query = $db->prepare('SELECT announced, materials, teams_announced, handed_out, accommodation, makeup_names, revision FROM school_exam_checklists WHERE exam_key = ?');
+        $query = $db->prepare('SELECT announced, materials, teams_announced, handed_out, accommodation, written, makeup_names, revision FROM school_exam_checklists WHERE exam_key = ?');
         $query->execute([$key]);
-        $item = $query->fetch() ?: ['announced' => false, 'materials' => false, 'teams_announced' => false, 'handed_out' => false, 'accommodation' => false, 'makeup_names' => '', 'revision' => 0];
+        $item = $query->fetch() ?: ['announced' => false, 'materials' => false, 'teams_announced' => false, 'handed_out' => false, 'accommodation' => false, 'written' => false, 'makeup_names' => '', 'revision' => 0];
         foreach ($fields as $field) $item[$field] = (bool)$item[$field];
         $item['revision'] = (int)$item['revision'];
         respond(200, ['item' => $item, 'csrf' => $csrf]);
@@ -61,7 +68,7 @@ try {
     $values[] = $key;
     if ($input['revision'] === 0) {
         try {
-            $query = $db->prepare('INSERT INTO school_exam_checklists (announced, materials, teams_announced, handed_out, accommodation, makeup_names, exam_key) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $query = $db->prepare('INSERT INTO school_exam_checklists (announced, materials, teams_announced, handed_out, accommodation, written, makeup_names, exam_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
             $query->execute($values);
         } catch (PDOException $error) {
             if ($error->getCode() === '23000') respond(409, ['error' => 'In einem anderen Fenster geändert. Bitte neu laden.']);
@@ -69,7 +76,7 @@ try {
         }
     } else {
         $values[] = $input['revision'];
-        $query = $db->prepare('UPDATE school_exam_checklists SET announced = ?, materials = ?, teams_announced = ?, handed_out = ?, accommodation = ?, makeup_names = ?, revision = revision + 1 WHERE exam_key = ? AND revision = ?');
+        $query = $db->prepare('UPDATE school_exam_checklists SET announced = ?, materials = ?, teams_announced = ?, handed_out = ?, accommodation = ?, written = ?, makeup_names = ?, revision = revision + 1 WHERE exam_key = ? AND revision = ?');
         $query->execute($values);
         if ($query->rowCount() !== 1) respond(409, ['error' => 'In einem anderen Fenster geändert. Bitte neu laden.']);
     }
@@ -78,7 +85,7 @@ try {
     if ($error instanceof PDOException) {
         $code = (int)($error->errorInfo[1] ?? 0);
         if ($code === 1146) respond(503, ['error' => 'Die Tabelle school_exam_checklists fehlt. Bitte exam-checklists.sql in der ausgewählten STRATO-Datenbank importieren.']);
-        if ($code === 1054) respond(503, ['error' => 'Die Datenbankspalte für Nachteilsausgleich fehlt. Bitte exam-checklists-accommodation-migration.sql einmal in der bestehenden STRATO-Datenbank ausführen.']);
+        if ($code === 1054) respond(503, ['error' => 'Die Datenbankstruktur für Klassenarbeiten ist nicht aktuell. Bitte die Datenbankmigration ausführen.']);
     }
     error_log('Exam checklist operation failed: ' . get_class($error));
     respond(503, ['error' => 'Klassenarbeiten konnten nicht geladen oder gespeichert werden. Bitte PHP-Datei und Datenbanktabelle auf STRATO prüfen.']);

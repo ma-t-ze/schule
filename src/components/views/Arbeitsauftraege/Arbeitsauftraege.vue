@@ -36,7 +36,7 @@ const classes = [
     { title: 'Die Fläche und Flächenportraits', url: '/material/3tgg12/Die_Flaeche_und_Flaechenportraits.pdf', type: 'pdf' },
     { title: 'Sehvorgang', url: '/material/3tgg12/Sehvorgang.pdf', type: 'pdf' },
     { title: 'Eine andere Geschichte des Farbensehens', url: '/material/3tgg12/Eine_andere_Geschichte_des_Farbensehens.pdf', type: 'pdf' },
-    { title: 'Gestaltgesetze und Kunst vs. Design', url: '/material/3tgg12/Gestaltgesetze_und_Kunst_VS_Design.pdf', type: 'pdf' },
+    { title: 'Gestaltgesetze und Kunst vs. Design', url: '/material/3tgg12/Gestaltgesetze_und_Kunst_VS_Design.pdf', type: 'pdf', folder: 'Präsentationen' },
     { title: 'Rückblick', url: '/material/3tgg12/Rueckblick.pdf', type: 'pdf' },
     { title: 'Semiotik', url: '/material/3tgg12/Semiotik.pdf', type: 'pdf' },
     { title: 'Zeichen und Bezeichnetes', url: '/3tgg12/zeichen-und-bezeichnetes', type: 'worksheet' },
@@ -56,22 +56,26 @@ const classes = [
 ]
 const selected = ref(null)
 const kind = item => item.type === 'pdf' ? 'PDF' : item.type === 'worksheet' ? 'Arbeitsblatt · PDF-Ausgabe' : 'Anwendung'
+const folders = ['Klassenarbeiten', 'Präsentationen', 'Arbeitsaufträge', 'Interaktiv']
+const folderFor = item => item.folder || (/klassenarbeit/i.test(item.title) ? 'Klassenarbeiten' : item.type === 'app' ? 'Interaktiv' : 'Arbeitsaufträge')
 </script>
 
 <template>
   <main class="assignment-page">
     <RouterLink to="/" class="back">← Zur Startseite</RouterLink>
-    <header><p class="eyebrow">UNTERRICHT PLANEN</p><h1>Arbeitsaufträge planen</h1><p>Wähle links eine Klasse und einen Arbeitsauftrag für die Vorschau.</p></header>
+    <header><p class="eyebrow">UNTERRICHT PLANEN</p><h1>Arbeitsaufträge und Klassenarbeiten planen</h1><p>Wähle links eine Klasse und einen Eintrag für die Vorschau.</p></header>
     <div class="layout">
       <aside class="classes" aria-label="Arbeitsaufträge nach Klasse">
         <Panel v-for="group in classes" :key="group.name" :header="group.name" toggleable :collapsed="group.name !== '3TGG1/2'">
-          <nav v-if="group.name === '3TGG1/2'" class="assignment-list" aria-label="Admin-Seite"><RouterLink :to="{ name: '3tgg12-admin' }" class="admin-link">3TGG1/2 · Admin</RouterLink></nav>
-          <div v-if="group.items.length" class="assignment-list">
-            <button v-for="item in group.items" :key="item.url" type="button" :class="{ active: selected?.url === item.url }" :aria-pressed="selected?.url === item.url" @click="selected = item">
+          <nav v-if="group.name === '3TGG1/2'" class="assignment-list" aria-label="Klassenseiten"><RouterLink :to="{ name: '3tgg12-admin' }" class="admin-link" target="_blank" rel="noopener noreferrer">3TGG1/2 · Admin</RouterLink><RouterLink :to="{ name: '3tgg12' }" class="admin-link" target="_blank" rel="noopener noreferrer">3TGG1/2 · Schüler</RouterLink></nav>
+          <Panel v-for="folder in folders" :key="folder" :header="folder" toggleable collapsed class="class-folder">
+            <div class="assignment-list">
+            <button v-for="item in group.items.filter(item => folderFor(item) === folder)" :key="item.url" type="button" :class="{ active: selected?.url === item.url }" :aria-pressed="selected?.url === item.url" @click="selected = item">
               <span>{{ item.title }}</span><small>{{ kind(item) }}</small>
             </button>
-          </div>
-          <p v-else class="empty-class">Noch keine Arbeitsaufträge hinterlegt.</p>
+            <p v-if="!group.items.some(item => folderFor(item) === folder)" class="empty-class">Noch keine Einträge hinterlegt.</p>
+            </div>
+          </Panel>
         </Panel>
       </aside>
       <section class="preview" aria-label="Vorschau des Arbeitsauftrags">
@@ -102,6 +106,11 @@ header { margin: 28px 0; } h1 { margin: 4px 0; font-size: clamp(2rem, 3vw, 3rem)
 .classes :deep(.p-panel-toggle-button.p-button) { width: 32px; height: 32px; min-width: 32px; padding: 0; color: var(--school-primary); }
 .classes :deep(.p-panel-toggle-button .p-button-icon) { width: 12px; height: 12px; }
 .assignment-list { display: flex; flex-direction: column; gap: 2px; }
+.class-folder { border-top: 1px solid var(--school-border); }
+.class-folder :deep(.p-panel-header) { padding: 8px 0; }
+.class-folder :deep(.p-panel-title) { font-size: 16px; }
+.class-folder :deep(.p-panel-content) { padding: 0; }
+.class-folder .assignment-list { padding: 0 0 8px 18px; }
 .assignment-list .admin-link { display: block; padding: 6px 0; font-size: 16px; line-height: 1.5; }
 .assignment-list button { display: block; text-align: left; border: 0; background: transparent; padding: 6px 0; color: var(--school-primary); cursor: pointer; font: inherit; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .assignment-list button:hover { text-decoration: underline; text-underline-offset: 4px; } .assignment-list button.active { font-weight: 600; }

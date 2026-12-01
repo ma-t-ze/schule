@@ -42,7 +42,7 @@ function documentId(url) {
 async function openDocument(event) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   const link = event.target.closest('a[href]')
-  if (!link || link.hasAttribute('download')) return
+  if (!link || link.hasAttribute('download') || link.target === '_blank') return
   const url = new URL(link.href, window.location.href)
   if (url.origin !== window.location.origin || !(/^\/(sitzplaene|designvorlagen|pruefungen|lehrplaene|korrekturzeichen|notenschluessel)(\/|$)/.test(url.pathname) || url.pathname.endsWith('/school-admin-materials.php'))) return
   event.preventDefault()
@@ -139,6 +139,7 @@ async function deleteAdminPdf() {
 }
 onMounted(loadAdminMaterials)
 const sickLeaveInfo = ref(null)
+const cesSickLeaveInfo = ref(null)
 const repairInfo = ref(null)
 const sabineHeitmannInfo = ref(null)
 
@@ -162,6 +163,36 @@ const bpkDatesOpen = ref(false)
 const bpkDates = 2
 const tgg12DatesOpen = ref(false)
 const tgg12Dates = 5
+const writtenExams = ref({})
+const writtenCountsLoaded = ref(false)
+function writtenCount(classKey) {
+  if (!writtenCountsLoaded.value) return '…'
+  return Object.entries(writtenExams.value).filter(([key, written]) => key.startsWith(`${classKey}-`) && written).length
+}
+function updateWrittenExam(key, item) {
+  if (item) writtenExams.value = { ...writtenExams.value, [key]: Boolean(item.written) }
+}
+onMounted(async () => {
+  try {
+    const endpoint = import.meta.env.DEV ? '/site-auth/exam-checklists.php' : '/exam-checklists.php'
+    const response = await fetch(`${endpoint}?summary=1`, { credentials: 'include', cache: 'no-store' })
+    const data = response.ok ? await response.json() : null
+    let items = data?.items
+    if (!items || typeof items !== 'object' || Array.isArray(items)) {
+      const examKeys = classKeys.flatMap((classKey, index) => Array.from({ length: [metDates, grdDates, tgg12Dates, tgg2Dates, bpkDates][index] }, (_, number) => `${classKey}-${number + 1}`))
+      const responses = await Promise.all(examKeys.map(async key => {
+        const result = await fetch(`${endpoint}?exam_key=${encodeURIComponent(key)}`, { credentials: 'include', cache: 'no-store' })
+        if (!result.ok) throw new Error('Klassenarbeit konnte nicht geladen werden.')
+        const body = await result.json()
+        if (!body.item) throw new Error('Ungültige Checkliste.')
+        return [key, Boolean(body.item.written)]
+      }))
+      items = Object.fromEntries(responses)
+    }
+    writtenExams.value = { ...items, ...writtenExams.value }
+    writtenCountsLoaded.value = true
+  } catch { /* Leave the count unknown when the checklist service is unavailable. */ }
+})
 </script>
 
 <template>
@@ -192,12 +223,13 @@ const tgg12Dates = 5
       <Panel header="Unterricht planen" toggleable collapsed>
         <nav class="link-list" aria-label="Unterricht planen">
           <RouterLink :to="{ name: 'unterrichtsbaukasten' }">Unterricht planen</RouterLink>
-          <RouterLink :to="{ name: 'arbeitsauftraege-planen' }">Arbeitsaufträge planen</RouterLink>
+          <RouterLink :to="{ name: 'arbeitsauftraege-planen' }">Arbeitsaufträge und Klassenarbeiten planen</RouterLink>
         </nav>
       </Panel>
       <Panel header="Notengebung" toggleable collapsed>
         <nav class="link-list" aria-label="Notengebung">
           <RouterLink :to="{ name: 'notengebung' }">Klassenlisten</RouterLink>
+          <a href="/notenschluessel/Notenschluessel_20p.pdf" target="_blank" rel="noopener noreferrer">Notenschlüssel 20p</a>
           <a href="/notenschluessel/Notenschluessel_30p.pdf" target="_blank" rel="noopener noreferrer">Notenschlüssel 30p</a>
           <a href="/notenschluessel/Notenschluessel_40p.pdf" target="_blank" rel="noopener noreferrer">Notenschlüssel 40p</a>
           <div class="correction-link">
@@ -240,8 +272,10 @@ const tgg12Dates = 5
         <Popover ref="internalAdminInfo"><div class="webuntis-info"><strong>Interne Schulverwaltung CHS</strong><dl><dt>E-Mail</dt><dd>nachname@chs.karlsruhe.de</dd><dt>Server Schulverwaltung</dt><dd>Schulleitung (S:)</dd><dt>Server für eigene Dateien</dt><dd>Home (H:)</dd><dt>Server für Datentausch</dt><dd>Lehrernetz (L:)</dd></dl><p>Zugriff über CHS-Verwaltungsrechner.</p></div></Popover>
         <div class="admin-link"><span>Reparaturschein EDV</span><Button label="i" aria-label="Hinweise zum Reparaturschein EDV" rounded outlined size="small" @click="repairInfo.toggle($event)" /></div>
         <Popover ref="repairInfo"><div class="webuntis-info"><strong>Reparaturschein EDV</strong><p>Du findest den Reparaturschein in Microsoft Teams im Team <strong>Alle-Lehrer_Kib</strong>, im ausgeblendeten Kanal <strong>„Reperaturschein EDV“</strong>.</p><p>Markiere im Reparaturschein direkt die zuständige Person mit einer <strong>@-Erwähnung</strong>:</p><ul><li><strong>PädML:</strong> @Hasenhündl, @Mossa, @Akyol</li><li><strong>Lehrernetz / Verwaltungsnetz:</strong> @rsc</li><li><strong>iMacs:</strong> @Tögel, @Akyol</li><li><strong>iPads und Apple TV:</strong> @Baier</li><li><strong>Allgemeine Fragen / sonstige Themen:</strong> @Akyol</li></ul><p><strong>Bei iMacs bitte den Mac-Namen angeben.</strong> Du findest ihn auch über den Gast-Account in den Systemeinstellungen im Bereich „Info“.</p></div></Popover>
-        <div class="admin-link"><span>Bis 7:30 Uhr im Sekretariat krankmelden</span><Button label="i" aria-label="Hinweise zur Krankmeldung" rounded outlined size="small" @click="sickLeaveInfo.toggle($event)" /></div>
-        <Popover ref="sickLeaveInfo"><div class="webuntis-info"><strong>Krankmeldung</strong><p>Per E-Mail gerne auch schon früher krankmelden. Wenn möglich, Aufgaben an die Abteilungsleitung mitschicken, die die SuS bearbeiten könnten.</p><p>Bei TG-Beteiligung auch an der CES krankmelden.</p></div></Popover>
+        <div class="admin-link"><span>Bis 7:30 Uhr im CHS-Sekretariat krankmelden</span><Button label="i" aria-label="Hinweise und Kontaktdaten zur Krankmeldung bei der CHS" rounded outlined size="small" @click="sickLeaveInfo.toggle($event)" /></div>
+        <Popover ref="sickLeaveInfo"><div class="webuntis-info"><strong>Krankmeldung · CHS-Sekretariat</strong><dl class="contact-details"><dt>Telefon</dt><dd><a href="tel:+497211334866">0721 133-4866</a></dd><dt>E-Mail</dt><dd><a href="mailto:chs@chs.karlsruhe.de">chs@chs.karlsruhe.de</a></dd></dl><p>Per E-Mail gerne auch schon früher krankmelden. Wenn möglich, Aufgaben an die Abteilungsleitung mitschicken, die die SuS bearbeiten könnten.</p><p>Bei TG-Beteiligung auch an der CES krankmelden.</p></div></Popover>
+        <div class="admin-link"><span>Um 7:05 Uhr im CES-Sekretariat krankmelden</span><Button label="i" aria-label="Kontaktdaten des CES-Sekretariats" rounded outlined size="small" @click="cesSickLeaveInfo.toggle($event)" /></div>
+        <Popover ref="cesSickLeaveInfo"><div class="webuntis-info"><strong>CES-Sekretariat</strong><dl class="contact-details"><dt>Telefon</dt><dd><a href="tel:+497211334837">0721-133-4837</a></dd><dt>Telefax</dt><dd>0721-133-4849</dd><dt>E-Mail</dt><dd><a href="mailto:sekretariat@ces.karlsruhe.de">sekretariat@ces.karlsruhe.de</a></dd><dt>Raum</dt><dd>215</dd></dl></div></Popover>
         <AdminPdfList section="schuladministration" :items="adminMaterials" :endpoint="adminMaterialsUrl" :busy="adminMaterialsBusy" :error="adminMaterialsError" @upload="uploadAdminPdf" @delete="adminDeleteTarget = $event" />
       </Panel>
 
@@ -287,7 +321,7 @@ const tgg12Dates = 5
           </Panel>
         </nav>
       </Panel>
-      <RouterLink :to="{ name: 'style-kit' }" class="sidebar-link">Style-Kit</RouterLink>
+      <RouterLink :to="{ name: 'style-kit' }" class="sidebar-link" target="_blank" rel="noopener noreferrer">Style-Kit</RouterLink>
     </aside>
     <div class="center-column">
       <Panel v-model:collapsed="calendarCollapsed" class="calendar-column" header="Kalender" toggleable>
@@ -309,24 +343,24 @@ const tgg12Dates = 5
     <Panel class="exams-column" header="Klassenarbeiten" toggleable>
       <ul><li v-for="(name, classIndex) in exams" :key="name">
         <template v-if="name === '3BKGD1/1 MET'">
-          <div class="exam-heading"><div class="class-title"><span>{{ name }} (0/4)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="metDatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="metDatesOpen" aria-controls="met-exam-dates" aria-label="Klassenarbeitstermine für 3BKGD1/1 MET" @click="metDatesOpen = !metDatesOpen" /></div>
-          <ol v-if="metDatesOpen" id="met-exam-dates" class="exam-dates"><li v-for="number in metDates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-3bkgd1-1-met-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 3bkgd1-1-met bearbeiten`" :exam-key="`2026-27-3bkgd1-1-met-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-3bkgd1-1-met-${number}`)" @edit="upcomingNotes?.editExam(`2026-27-3bkgd1-1-met-${number}`)" /></li></ol>
+          <div class="exam-heading"><div class="class-title"><span>{{ name }} ({{ writtenCount(classKeys[classIndex]) }}/4)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="metDatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="metDatesOpen" aria-controls="met-exam-dates" aria-label="Klassenarbeitstermine für 3BKGD1/1 MET" @click="metDatesOpen = !metDatesOpen" /></div>
+          <ol v-if="metDatesOpen" id="met-exam-dates" class="exam-dates"><li v-for="number in metDates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-3bkgd1-1-met-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 3bkgd1-1-met bearbeiten`" :exam-key="`2026-27-3bkgd1-1-met-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-3bkgd1-1-met-${number}`)" @checklist-change="updateWrittenExam(`2026-27-3bkgd1-1-met-${number}`, $event)" @edit="upcomingNotes?.editExam(`2026-27-3bkgd1-1-met-${number}`)" /></li></ol>
         </template>
         <template v-else-if="name === '3BKGD1_1_GRD'">
-          <div class="exam-heading"><div class="class-title"><span>{{ name }} (0/4)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="grdDatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="grdDatesOpen" aria-controls="grd-exam-dates" aria-label="Klassenarbeitstermine für 3BKGD1_1_GRD" @click="grdDatesOpen = !grdDatesOpen" /></div>
-          <ol v-if="grdDatesOpen" id="grd-exam-dates" class="exam-dates"><li v-for="number in grdDates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-3bkgd1-1-grd-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 3bkgd1-1-grd bearbeiten`" :exam-key="`2026-27-3bkgd1-1-grd-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-3bkgd1-1-grd-${number}`)" @edit="upcomingNotes?.editExam(`2026-27-3bkgd1-1-grd-${number}`)" /></li></ol>
+          <div class="exam-heading"><div class="class-title"><span>{{ name }} ({{ writtenCount(classKeys[classIndex]) }}/4)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="grdDatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="grdDatesOpen" aria-controls="grd-exam-dates" aria-label="Klassenarbeitstermine für 3BKGD1_1_GRD" @click="grdDatesOpen = !grdDatesOpen" /></div>
+          <ol v-if="grdDatesOpen" id="grd-exam-dates" class="exam-dates"><li v-for="number in grdDates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-3bkgd1-1-grd-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 3bkgd1-1-grd bearbeiten`" :exam-key="`2026-27-3bkgd1-1-grd-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-3bkgd1-1-grd-${number}`)" @checklist-change="updateWrittenExam(`2026-27-3bkgd1-1-grd-${number}`, $event)" @edit="upcomingNotes?.editExam(`2026-27-3bkgd1-1-grd-${number}`)" /></li></ol>
         </template>
         <template v-else-if="name === '3TGG1/2'">
-          <div class="exam-heading"><div class="class-title"><span>{{ name }} (0/5)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="tgg12DatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="tgg12DatesOpen" aria-controls="tgg12-exam-dates" aria-label="Klassenarbeitstermine für 3TGG1/2" @click="tgg12DatesOpen = !tgg12DatesOpen" /></div>
-          <ol v-if="tgg12DatesOpen" id="tgg12-exam-dates" class="exam-dates"><li v-for="number in tgg12Dates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-3tgg1-2-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 3tgg1-2 bearbeiten`" :exam-key="`2026-27-3tgg1-2-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-3tgg1-2-${number}`)" @edit="upcomingNotes?.editExam(`2026-27-3tgg1-2-${number}`)" /></li></ol>
+          <div class="exam-heading"><div class="class-title"><span>{{ name }} ({{ writtenCount(classKeys[classIndex]) }}/5)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="tgg12DatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="tgg12DatesOpen" aria-controls="tgg12-exam-dates" aria-label="Klassenarbeitstermine für 3TGG1/2" @click="tgg12DatesOpen = !tgg12DatesOpen" /></div>
+          <ol v-if="tgg12DatesOpen" id="tgg12-exam-dates" class="exam-dates"><li v-for="number in tgg12Dates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-3tgg1-2-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 3tgg1-2 bearbeiten`" :exam-key="`2026-27-3tgg1-2-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-3tgg1-2-${number}`)" @checklist-change="updateWrittenExam(`2026-27-3tgg1-2-${number}`, $event)" @edit="upcomingNotes?.editExam(`2026-27-3tgg1-2-${number}`)" /></li></ol>
         </template>
         <template v-else-if="name === '3TGG2'">
-          <div class="exam-heading"><div class="class-title"><span>{{ name }} (0/2)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="tgg2DatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="tgg2DatesOpen" aria-controls="tgg2-exam-dates" aria-label="Klassenarbeitstermine für 3TGG2" @click="tgg2DatesOpen = !tgg2DatesOpen" /></div>
-          <ol v-if="tgg2DatesOpen" id="tgg2-exam-dates" class="exam-dates"><li v-for="number in tgg2Dates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-3tgg2-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 3tgg2 bearbeiten`" :exam-key="`2026-27-3tgg2-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-3tgg2-${number}`)" @edit="upcomingNotes?.editExam(`2026-27-3tgg2-${number}`)" /></li></ol>
+          <div class="exam-heading"><div class="class-title"><span>{{ name }} ({{ writtenCount(classKeys[classIndex]) }}/2)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="tgg2DatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="tgg2DatesOpen" aria-controls="tgg2-exam-dates" aria-label="Klassenarbeitstermine für 3TGG2" @click="tgg2DatesOpen = !tgg2DatesOpen" /></div>
+          <ol v-if="tgg2DatesOpen" id="tgg2-exam-dates" class="exam-dates"><li v-for="number in tgg2Dates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-3tgg2-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 3tgg2 bearbeiten`" :exam-key="`2026-27-3tgg2-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-3tgg2-${number}`)" @checklist-change="updateWrittenExam(`2026-27-3tgg2-${number}`, $event)" @edit="upcomingNotes?.editExam(`2026-27-3tgg2-${number}`)" /></li></ol>
         </template>
         <template v-else-if="name === '1BFD1 BPK'">
-          <div class="exam-heading"><div class="class-title"><span>{{ name }} (0/2)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="bpkDatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="bpkDatesOpen" aria-controls="bpk-exam-dates" aria-label="Klassenarbeitstermine für 1BFD1 BPK" @click="bpkDatesOpen = !bpkDatesOpen" /></div>
-          <ol v-if="bpkDatesOpen" id="bpk-exam-dates" class="exam-dates"><li v-for="number in bpkDates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-1bfd1-bpk-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 1BFD1 BPK bearbeiten`" :exam-key="`2026-27-1bfd1-bpk-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-1bfd1-bpk-${number}`)" @edit="upcomingNotes?.editExam(`2026-27-1bfd1-bpk-${number}`)" /></li></ol>
+          <div class="exam-heading"><div class="class-title"><span>{{ name }} ({{ writtenCount(classKeys[classIndex]) }}/2)</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div><Button :label="bpkDatesOpen ? '−' : '+'" text rounded size="small" :aria-expanded="bpkDatesOpen" aria-controls="bpk-exam-dates" aria-label="Klassenarbeitstermine für 1BFD1 BPK" @click="bpkDatesOpen = !bpkDatesOpen" /></div>
+          <ol v-if="bpkDatesOpen" id="bpk-exam-dates" class="exam-dates"><li v-for="number in bpkDates" :key="number"><ExamEntry :disabled="!notesReady" :label="`${number}. Klassenarbeit: ${examDateLabel(calendarNotes, `2026-27-1bfd1-bpk-${number}`)}`" :edit-label="`${number}. Klassenarbeit in 1BFD1 BPK bearbeiten`" :exam-key="`2026-27-1bfd1-bpk-${number}`" :appointment="calendarNotes.find(item => item.exam_key === `2026-27-1bfd1-bpk-${number}`)" @checklist-change="updateWrittenExam(`2026-27-1bfd1-bpk-${number}`, $event)" @edit="upcomingNotes?.editExam(`2026-27-1bfd1-bpk-${number}`)" /></li></ol>
         </template>
         <template v-else><div class="class-title"><span>{{ name }}</span><ExamAccommodations :class-key="classKeys[classIndex]" :class-name="name" /></div></template>
       </li></ul>

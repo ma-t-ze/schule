@@ -66,6 +66,9 @@ function reset() { Object.assign(kit, defaults()) }
       <Card><template #title>Themenspalte</template><template #subtitle>Ein gemeinsamer Bereich mit aufklappbaren Themen und Links zu Materialien.</template><template #content>
         <div class="kit-sidebar"><Panel header="Grundlagen" toggleable><Panel header="Wahrnehmung" toggleable collapsed class="kit-subpanel"><nav class="kit-topic-links" aria-label="Beispiel für Themenlinks"><a href="#themenspalte" @click.prevent>Sehvorgang</a><a href="#themenspalte" @click.prevent>Gestaltgesetze</a></nav></Panel></Panel><Panel header="Technisches Zeichnen" toggleable collapsed><nav class="kit-topic-links"><a href="#themenspalte" @click.prevent>Projektion</a></nav></Panel></div>
       </template></Card>
+      <Card><template #title>Ordner und Unterordner</template><template #subtitle>Aufklappbare Klassen mit Unterordnern und auswählbaren Einträgen.</template><template #content>
+        <div class="kit-sidebar kit-folder-example"><Panel header="3TGG1/2" toggleable><Panel header="Klassenarbeiten" toggleable class="kit-folder"><nav class="kit-topic-links" aria-label="Beispiel für Ordnereinträge"><a href="#ordner" @click.prevent>Klassenarbeit 01</a></nav></Panel><Panel header="Arbeitsaufträge" toggleable collapsed class="kit-folder"><nav class="kit-topic-links"><a href="#ordner" @click.prevent>Zeichen und Bezeichnetes</a></nav></Panel><Panel header="Interaktiv" toggleable collapsed class="kit-folder"><nav class="kit-topic-links"><a href="#ordner" @click.prevent>Zeichenspiel</a></nav></Panel></Panel><Panel header="3TGG2" toggleable collapsed /></div>
+      </template></Card>
       <Card><template #title>Bereichsfelder</template><template #subtitle>Bestimme die Rundung von Bereichen wie Kalender, Klassen und Notengebung.</template><template #content><div class="control"><label>Rundung der Bereichsfelder</label><SelectButton v-model="kit.panelRadius" :options="panelRadiusOptions" option-label="label" option-value="value" :allow-empty="false" aria-label="Rundung der Bereichsfelder" /></div></template></Card>
     </div><section class="live" :style="previewStyle" aria-label="Live-Vorschau des Style-Kits"><p class="live-label">LIVE-VORSCHAU</p><div class="sample"><span class="sample-tag">UNTERRICHT PLANEN</span><h2>Dein Unterricht im Blick</h2><p>Ein ruhiges, klares Design für Klassen, Arbeitsaufträge und Unterrichtsplanung.</p><div class="sample-buttons"><Button label="Arbeitsauftrag erstellen" :size="buttonSize" class="kit-primary" /><Button label="Mehr erfahren" :size="buttonSize" class="kit-outline" outlined /><Button label="Abbrechen" :size="buttonSize" class="kit-text" text /></div><div class="sample-card"><span class="sample-dot"></span><div><strong>3TGG1/2</strong><small>Gestaltungs- und Medientechnik</small></div><span>↗</span></div><label for="sample-input">Thema</label><input id="sample-input" placeholder="Thema eingeben" /></div><p class="hint">Die Vorschau zeigt den gewählten Stil beispielhaft. Für gute Lesbarkeit sollte Text ausreichend Kontrast zum Hintergrund haben.</p></section></div>
   </div></main>
@@ -82,6 +85,10 @@ function reset() { Object.assign(kit, defaults()) }
 .kit-sidebar :deep(.p-panel-toggle-button .p-button-icon) { width: 12px; height: 12px; }
 .kit-sidebar :deep(.kit-subpanel .p-panel-header) { padding: 7px 9px; }
 .kit-sidebar :deep(.kit-subpanel .p-panel-content) { padding: 0 9px 9px; }
+.kit-sidebar :deep(.kit-folder) { border-top: 1px solid var(--school-border); }
+.kit-sidebar :deep(.kit-folder .p-panel-header) { padding: 8px 0; }
+.kit-sidebar :deep(.kit-folder .p-panel-title) { font-size: 16px; }
+.kit-sidebar :deep(.kit-folder .p-panel-content) { padding: 0 0 8px 18px; }
 .kit-topic-links { display: flex; flex-direction: column; gap: 2px; }
 .kit-topic-links a { padding: 6px 0; color: var(--school-primary); font-size: 16px; line-height: 1.5; text-decoration: none; }
 .kit-topic-links a:hover { text-decoration: underline; text-underline-offset: 4px; }

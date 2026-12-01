@@ -3,6 +3,7 @@ import Panel from 'primevue/panel'
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import PdfVorschau from './PdfVorschau.vue'
+import MaterialFolders from './MaterialFolders.vue'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 const props = defineProps({ admin: { type: Boolean, default: false } })
@@ -114,18 +115,13 @@ const groups = [
         <div class="topics-box">
         <Panel :header="props.admin ? 'BPE 2 · Grundlagen der visuellen Kommunikation' : 'Grundlagen der visuellen Kommunikation'" toggleable>
           <Panel v-for="group in groups" :key="group.id" :header="props.admin ? `${group.id} · ${group.title}` : group.title" toggleable collapsed class="class-subpanel">
-            <nav class="topic-links" :aria-label="`Materialien zu ${group.title}`"><template v-for="link in group.links" :key="link.number"><span v-if="link.inactive" class="topic-inactive" aria-disabled="true">#{{ link.number }} {{ link.title }} <small>· derzeit nicht verfügbar</small></span><button v-else-if="link.href" type="button" :aria-pressed="selectedPdf?.number === link.number" @click="selectedPdf = link">#{{ link.number }} {{ link.title }}</button><button v-else type="button" :aria-pressed="selectedPdf?.number === link.number" @click="selectPage(link)">#{{ link.number }} {{ link.title }}</button></template><div v-for="item in uploadedMaterials.filter(material => material.topic === group.id)" :key="item.id" class="uploaded-row"><button type="button" class="uploaded-title" :aria-pressed="selectedPdf?.href === `${materialsEndpoint}?id=${item.id}`" @click="selectMaterial(item)">{{ item.title }}</button><button v-if="props.admin" type="button" class="delete-material" :disabled="uploadBusy" :aria-label="`${item.title} löschen`" title="PDF löschen" @click="deleteError = ''; deleteTarget = item">×</button></div><label v-if="props.admin" class="upload-link">＋ PDF hochladen<input type="file" accept="application/pdf,.pdf" :disabled="uploadBusy" @change="uploadPdf($event, group.id)" /></label></nav>
+            <MaterialFolders :topic="group.id" :links="group.links" :materials="uploadedMaterials" :endpoint="materialsEndpoint" :selected="selectedPdf" :admin="props.admin" :busy="uploadBusy" @select="selectedPdf = $event" @page="selectPage" @material="selectMaterial" @delete="deleteError = ''; deleteTarget = $event" @upload="uploadPdf" />
           </Panel>
-          <Panel header="Klausurvorbereitung" toggleable collapsed class="class-subpanel"><Panel header="Klassenarbeit 01" toggleable collapsed class="class-subpanel"><nav class="topic-links" aria-label="Klassenarbeit 01"><button type="button" :aria-pressed="selectedPdf?.number === 8" @click="selectedPdf = { number: 8, title: 'Klausurvorbereitung - Grundlagen der visuellen Gestaltung und Wahrnehmung', href: '/material/3tgg12/Rueckblick.pdf' }">#8 Klausurvorbereitung - Grundlagen der visuellen Gestaltung und Wahrnehmung</button><div v-for="item in uploadedMaterials.filter(material => material.topic === 'rueckblick')" :key="item.id" class="uploaded-row"><button type="button" class="uploaded-title" :aria-pressed="selectedPdf?.href === `${materialsEndpoint}?id=${item.id}`" @click="selectMaterial(item)">{{ item.title }}</button><button v-if="props.admin" type="button" class="delete-material" :disabled="uploadBusy" :aria-label="`${item.title} löschen`" title="PDF löschen" @click="deleteError = ''; deleteTarget = item">×</button></div><label v-if="props.admin" class="upload-link">＋ PDF hochladen<input type="file" accept="application/pdf,.pdf" :disabled="uploadBusy" @change="uploadPdf($event, 'rueckblick')" /></label></nav></Panel></Panel>
+          <Panel header="Klausurvorbereitung" toggleable collapsed class="class-subpanel"><Panel header="Klassenarbeit 01" toggleable collapsed class="class-subpanel"><MaterialFolders topic="rueckblick" :links="[{ number: 8, title: 'Klausurvorbereitung - Grundlagen der visuellen Gestaltung und Wahrnehmung', href: '/material/3tgg12/Rueckblick.pdf' }]" :materials="uploadedMaterials" :endpoint="materialsEndpoint" :selected="selectedPdf" :admin="props.admin" :busy="uploadBusy" @select="selectedPdf = $event" @page="selectPage" @material="selectMaterial" @delete="deleteError = ''; deleteTarget = $event" @upload="uploadPdf" /></Panel></Panel>
         </Panel>
         <Panel :header="props.admin ? 'BPE 8 · Räumliche Darstellung' : 'Räumliche Darstellung'" toggleable collapsed>
           <Panel v-for="group in spatialGroups" :key="group.id" :header="props.admin ? `${group.id} · ${group.title}` : group.title" toggleable collapsed class="class-subpanel">
-            <nav class="topic-links" :aria-label="group.title">
-              <button v-if="group.id === '8.1'" type="button" :aria-pressed="selectedPdf?.number === 13" @click="selectPage({ number: 13, title: 'Projektion nach DIN ISO 5456', to: { name: '3tgg12-projektion-schritt', params: { step: 1 } } })">#13 Projektion nach DIN ISO 5456</button>
-              <div v-for="item in uploadedMaterials.filter(material => material.topic === group.id)" :key="item.id" class="uploaded-row"><button type="button" class="uploaded-title" :aria-pressed="selectedPdf?.href === `${materialsEndpoint}?id=${item.id}`" @click="selectMaterial(item)">{{ item.title }}</button><button v-if="props.admin" type="button" class="delete-material" :disabled="uploadBusy" :aria-label="`${item.title} löschen`" title="PDF löschen" @click="deleteError = ''; deleteTarget = item">×</button></div>
-              <span v-if="group.id !== '8.1' && !uploadedMaterials.some(material => material.topic === group.id) && !props.admin" class="topic-inactive">Noch keine Materialien vorhanden.</span>
-              <label v-if="props.admin" class="upload-link">＋ PDF hochladen<input type="file" accept="application/pdf,.pdf" :disabled="uploadBusy" @change="uploadPdf($event, group.id)" /></label>
-            </nav>
+            <MaterialFolders :topic="group.id" :links="group.id === '8.1' ? [{ number: 13, title: 'Projektion nach DIN ISO 5456', to: { name: '3tgg12-projektion-schritt', params: { step: 1 } } }] : []" :materials="uploadedMaterials" :endpoint="materialsEndpoint" :selected="selectedPdf" :admin="props.admin" :busy="uploadBusy" @select="selectedPdf = $event" @page="selectPage" @material="selectMaterial" @delete="deleteError = ''; deleteTarget = $event" @upload="uploadPdf" />
           </Panel>
         </Panel>
         </div>
@@ -188,4 +184,15 @@ h3 { font-size: 1rem; line-height: 1.35; font-weight: 500; margin: 0; }
 .upload-error { color: #a22c25; background: var(--school-surface); border: 1px solid var(--school-border); padding: 10px; margin: 0; font-size: .9rem; }
 .topic-inactive { display: block; padding: 6px 0; font-size: 16px; color: color-mix(in srgb, var(--school-text) 48%, var(--school-surface)); overflow-wrap: anywhere; }.topic-inactive small { font-size: .85em; }
 @media(max-width: 760px) { .course-page { padding: 20px 16px; } .course-layout { display: flex; flex-direction: column; } .content-column,.topics-column { width: 100%; } .topics-column { order: -1; } .course-header { margin-top: 8px; } }
+</style>
+<style>
+.course-page .topic-links { display: flex; flex-direction: column; gap: 2px; line-height: 1.5; }
+.course-page .topic-links button { display: block; padding: 6px 0; font: inherit; color: var(--school-primary); border: 0; background: none; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.course-page .topic-links button:hover, .course-page .upload-link:hover { text-decoration: underline; }
+.course-page .topic-links button[aria-pressed="true"] { font-weight: 600; }
+.course-page .uploaded-row { display: flex; gap: 8px; }
+.course-page .uploaded-title { flex: 1; min-width: 0; }
+.course-page .upload-link { color: var(--school-primary); cursor: pointer; padding: 6px 0; }
+.course-page .upload-link input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.course-page .topic-inactive { color: color-mix(in srgb, var(--school-text) 48%, var(--school-surface)); }
 </style>

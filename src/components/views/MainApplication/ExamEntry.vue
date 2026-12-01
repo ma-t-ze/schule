@@ -14,7 +14,7 @@ defineProps({
   appointment: { type: Object, default: null },
   disabled: Boolean
 })
-defineEmits(['edit'])
+const emit = defineEmits(['edit', 'checklist-change'])
 const expanded = ref(false)
 const checklist = ref(null)
 </script>
@@ -42,7 +42,7 @@ const checklist = ref(null)
       </Button>
     </div>
     <div v-show="expanded" :id="`${examKey}-checklist`" class="exam-checklist">
-      <ExamChecklist :exam-key="examKey" @change="checklist = $event" />
+      <ExamChecklist :exam-key="examKey" @change="checklist = $event; emit('checklist-change', $event)" />
     </div>
   </div>
 </template>

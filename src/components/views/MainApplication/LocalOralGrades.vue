@@ -34,8 +34,22 @@ const grade = ref('')
 const type = ref('oral')
 const gradeTypes = [{ label: 'Schriftlich', value: 'written' }, { label: 'Praktisch', value: 'practical' }, { label: 'Mündlich', value: 'oral' }]
 const note = ref('')
+const participationComments = ref({})
+const participationCriteria = ref({})
+const criteriaDraft = ref([])
+const oralCriteria = [
+  { grade: 1, text: 'Durchgehend richtig und differenziert; eigenständige, weiterführende Gedanken; Zusammenhänge sicher erklärt.' },
+  { grade: 2, text: 'Regelmäßig richtig und begründet; Zusammenhänge überwiegend selbstständig erklärt.' },
+  { grade: 3, text: 'Im Wesentlichen richtig; grundlegende Zusammenhänge meist erkannt; gelegentlich Unterstützung nötig.' },
+  { grade: 4, text: 'Grundkenntnisse erkennbar; Lücken und Fehler; einfache Aufgaben mit Unterstützung bewältigt.' },
+  { grade: 5, text: 'Erhebliche fachliche Lücken; grundlegende Fragen meist auch mit Unterstützung nicht richtig beantwortet.' },
+  { grade: 6, text: 'Auch bei Ansprache und Unterstützung keine fachlich verwertbare Leistung erkennbar.' }
+]
+const commentOpen = ref(false)
+const commentStudent = ref(null)
+const commentDraft = ref('')
 const formError = ref('')
-const weights = ref({ written: null, practical: null, oral: null })
+const weights = ref(props.classroom.id === '3bkgd1-1-met' ? { written: 60, practical: 20, oral: 20 } : { written: null, practical: null, oral: null })
 const weightDraft = ref({ ...weights.value })
 const weightsError = ref('')
 const pdfBusy = ref(false)
@@ -43,7 +57,7 @@ let fileRevision = null
 let cacheReadable = true
 const endpoint = `/__local-noten/${encodeURIComponent(props.classroom.id)}`
 const fileName = `local-noten/Noten_${props.classroom.id}.json`
-const snapshot = () => serializeGrades(props.classroom.id, props.classroom.title, props.classroom.students, entries.value, weights.value, finalGrades.value, writtenResetAt.value)
+const snapshot = () => serializeGrades(props.classroom.id, props.classroom.title, props.classroom.students, entries.value, weights.value, finalGrades.value, writtenResetAt.value, participationComments.value, participationCriteria.value)
 try {
   const cached = localStorage.getItem(gradeStorageKey(props.classroom.id))
   if (cached) entries.value = parseGrades(cached, props.classroom.id)
@@ -72,6 +86,8 @@ async function loadDisk() {
     fileRevision = data.revision
     if (data.weights) weights.value = { ...data.weights }
     finalGrades.value = { ...(data.finalGrades || {}) }
+    participationComments.value = { ...(data.participationComments || {}) }
+    participationCriteria.value = { ...(data.participationCriteria || {}) }
     weightDraft.value = { ...weights.value }
     fileLoaded.value = true; cacheReadable = true; cache()
     fileDirty.value = JSON.stringify(entries.value) !== JSON.stringify(imported)
@@ -155,6 +171,30 @@ async function saveOralSlot(person, slot, event) {
     changed()
     await saveDisk()
   } catch (reason) { error.value = reason.message || 'Die Note konnte nicht gespeichert werden.' }
+}
+function openComment(person) {
+  commentStudent.value = person
+  commentDraft.value = participationComments.value[String(person.id)] || ''
+  criteriaDraft.value = [...(participationCriteria.value[String(person.id)] || [])]
+  commentOpen.value = true
+}
+async function saveComment() {
+  if (!commentStudent.value || writing.value || fileBusy.value) return
+  const id = String(commentStudent.value.id)
+  const value = commentDraft.value.trim()
+  const selected = [...criteriaDraft.value].sort((a, b) => a - b)
+  const original = [...(participationCriteria.value[id] || [])].sort((a, b) => a - b)
+  if (value === (participationComments.value[id] || '') && JSON.stringify(selected) === JSON.stringify(original) && !fileDirty.value) { commentOpen.value = false; return }
+  const next = { ...participationComments.value }
+  if (value) next[id] = value
+  else delete next[id]
+  participationComments.value = next
+  const criteria = { ...participationCriteria.value }
+  if (selected.length) criteria[id] = selected
+  else delete criteria[id]
+  participationCriteria.value = criteria
+  changed()
+  if (await saveDisk()) commentOpen.value = false
 }
 function extraOralGrades(person, slot) {
   const grades = gradesForStudent(entries.value, person.id, 'oral')
@@ -245,7 +285,7 @@ defineExpose({ showOverview, entries, fileLoaded })
     <Dialog v-model:visible="listOpen" modal :pt="{ mask: { class: 'grade-dialog-mask' } }" :header="`Notenliste · ${classroom.title}`" :style="{ width: '75rem', maxWidth: 'calc(100vw - 2rem)' }">
       <div class="table-scroll" tabindex="0" role="region" aria-label="Notenliste">
         <table class="grades-table list-table">
-          <thead><tr><th scope="col" :rowspan="fixedWritten ? 2 : 1">Name</th><th scope="col" :colspan="fixedWritten ? examSlots.length : 1">Schriftlich ({{ weights.written ?? '–' }} %)</th><th scope="col" :rowspan="fixedWritten ? 2 : 1">Praktisch ({{ weights.practical ?? '–' }} %)</th><th scope="col" :rowspan="fixedWritten && !fixedOral ? 2 : 1" :colspan="fixedOral ? 2 : 1">Mündlich ({{ weights.oral ?? '–' }} %)</th><th scope="col" :rowspan="fixedWritten ? 2 : 1">Durchschnitt</th><th scope="col" :rowspan="fixedWritten ? 2 : 1">Endnote</th></tr><tr v-if="fixedWritten"><th v-for="slot in examSlots" :key="slot" scope="col">KA {{ slot }}</th><template v-if="fixedOral"><th v-for="[slot, label] in oralSlots" :key="slot" scope="col">{{ label }}</th></template></tr></thead>
+          <thead><tr><th scope="col" :rowspan="fixedWritten || fixedOral ? 2 : 1">Name</th><th scope="col" :colspan="fixedWritten ? examSlots.length : 1" :rowspan="!fixedWritten && fixedOral ? 2 : 1">Schriftlich ({{ weights.written ?? '–' }} %)</th><th scope="col" :rowspan="fixedWritten || fixedOral ? 2 : 1">Praktisch ({{ weights.practical ?? '–' }} %)</th><th scope="col" :rowspan="!fixedOral && fixedWritten ? 2 : 1" :colspan="fixedOral ? 2 : 1">Mündlich ({{ weights.oral ?? '–' }} %)</th><th scope="col" :rowspan="fixedWritten || fixedOral ? 2 : 1">Durchschnitt</th><th scope="col" :rowspan="fixedWritten || fixedOral ? 2 : 1">Endnote</th></tr><tr v-if="fixedWritten || fixedOral"><th v-for="slot in (fixedWritten ? examSlots : [])" :key="slot" scope="col">KA {{ slot }}</th><template v-if="fixedOral"><th v-for="[slot, label] in oralSlots" :key="slot" scope="col">{{ label }}</th></template></tr></thead>
           <tbody><tr v-for="person in classroom.students" :key="person.id">
             <th scope="row">{{ person.name }}</th>
             <template v-if="fixedWritten"><td v-for="slot in examSlots" :key="slot"><input class="grade-slot" :value="writtenSlot(entries, person.id, slot)?.grade || ''" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`KA ${slot} für ${person.name}`" placeholder="–" maxlength="20" @change="saveWrittenSlot(person, slot, $event)" /></td></template><td v-else>{{ gradesForStudent(entries, person.id, 'written').map(entry => entry.grade).join(', ') || '–' }}</td><td>{{ gradesForStudent(entries, person.id, 'practical').map(entry => entry.grade).join(', ') || '–' }}</td><template v-if="fixedOral"><td v-for="[slot, label] in oralSlots" :key="slot"><input class="grade-slot" :value="oralSlot(entries, person.id, slot)?.grade || ''" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`${label} für ${person.name}`" placeholder="–" maxlength="20" @change="saveOralSlot(person, slot, $event)" /><div v-if="extraOralGrades(person, slot).length" class="extra-oral"><label v-for="entry in extraOralGrades(person, slot)" :key="entry.id">Weitere Note <input class="grade-slot" :value="entry.grade" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`Weitere mündliche Note für ${person.name}`" maxlength="20" @change="saveExtraOral(person, entry, $event)" /></label></div></td></template><td v-else>{{ gradesForStudent(entries, person.id, 'oral').map(entry => entry.grade).join(', ') || '–' }}</td>
@@ -267,7 +307,7 @@ defineExpose({ showOverview, entries, fileLoaded })
           <td v-for="kind in gradeTypes" :key="kind.value">
             <div class="grade-cell">
               <template v-if="fixedWritten && kind.value === 'written'"><label v-for="slot in examSlots" :key="slot" class="written-slot">KA {{ slot }}: <input class="grade-slot" :value="writtenSlot(entries, student.id, slot)?.grade || ''" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`KA ${slot} für ${student.name}`" placeholder="–" maxlength="20" @change="saveWrittenSlot(student, slot, $event)" /></label></template>
-              <template v-else-if="fixedOral && kind.value === 'oral'"><template v-for="[slot, label] in oralSlots" :key="slot"><label class="oral-slot">{{ label }} <input class="grade-slot" :value="oralSlot(entries, student.id, slot)?.grade || ''" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`${label} für ${student.name}`" placeholder="–" maxlength="20" @change="saveOralSlot(student, slot, $event)" /></label><label v-for="entry in extraOralGrades(student, slot)" :key="entry.id" class="oral-slot">Weitere Note <input class="grade-slot" :value="entry.grade" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`Weitere mündliche Note für ${student.name}`" maxlength="20" @change="saveExtraOral(student, entry, $event)" /></label></template></template>
+              <template v-else-if="fixedOral && kind.value === 'oral'"><template v-for="[slot, label] in oralSlots" :key="slot"><label class="oral-slot">{{ label }} <input class="grade-slot" :value="oralSlot(entries, student.id, slot)?.grade || ''" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`${label} für ${student.name}`" placeholder="–" maxlength="20" @change="saveOralSlot(student, slot, $event)" /></label><button v-if="slot === 'participation'" type="button" class="comment-add" :aria-label="`Kommentar zu Wortmeldungen für ${student.name}`" @click="openComment(student)"><span v-if="participationCriteria[String(student.id)]?.length" class="criteria-check" aria-label="Bewertungskriterien ausgewählt">✓</span>+</button><label v-for="entry in extraOralGrades(student, slot)" :key="entry.id" class="oral-slot">Weitere Note <input class="grade-slot" :value="entry.grade" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`Weitere mündliche Note für ${student.name}`" maxlength="20" @change="saveExtraOral(student, entry, $event)" /></label></template></template>
               <template v-else><button v-for="entry in gradesForStudent(entries, student.id, kind.value)" :key="entry.id" type="button" class="grade-entry" :aria-label="`${kind.label}: ${entry.grade} für ${student.name} bearbeiten`" @click="show(student, kind.value, entry)">{{ entry.grade }}</button><button type="button" class="grade-add" :disabled="!fileLoaded || fileBusy || writing" :aria-label="`${kind.label}e Note für ${student.name} hinzufügen`" @click="show(student, kind.value)">+</button></template>
             </div>
           </td>
@@ -275,6 +315,9 @@ defineExpose({ showOverview, entries, fileLoaded })
       </table>
     </div>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message><Button v-if="fileDirty" label="Änderungen erneut speichern" size="small" :loading="writing" @click="saveDisk" />
+    </Dialog>
+    <Dialog :visible="commentOpen" modal :closable="!writing && !fileBusy" :pt="{ mask: { class: 'grade-dialog-mask' } }" :header="`Wortmeldungen · ${commentStudent?.name || ''}`" :style="{ width: '38rem', maxWidth: 'calc(100vw - 2rem)' }" @update:visible="value => { if (!value) saveComment() }">
+      <form class="grade-form" @submit.prevent="saveComment"><fieldset class="oral-criteria"><legend>Bewertungskriterien für mündliche Beiträge</legend><label v-for="criterion in oralCriteria" :key="criterion.grade" class="criterion"><input v-model="criteriaDraft" type="checkbox" :value="criterion.grade" /><span><strong>Note {{ criterion.grade }}:</strong> {{ criterion.text }}</span></label></fieldset><label for="participation-comment">Kommentar</label><Textarea id="participation-comment" v-model="commentDraft" rows="6" maxlength="2000" auto-resize /><Message v-if="error" severity="error" :closable="false">{{ error }}</Message><Button label="Speichern" type="submit" :loading="writing" :disabled="fileBusy || !fileLoaded" /></form>
     </Dialog>
     <Dialog v-model:visible="editorOpen" modal :pt="{ mask: { class: 'grade-dialog-mask' } }" :header="`Noten · ${student?.name || ''}`" :style="{ width: '38rem', maxWidth: 'calc(100vw - 2rem)' }">
       <form class="grade-form" @submit.prevent="saveGrade">
@@ -299,6 +342,10 @@ defineExpose({ showOverview, entries, fileLoaded })
 .weight-form input { width: 70px; padding: 7px; border: 1px solid #b9cbbd; border-radius: 6px; font: inherit; }
 .file-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .grade-form { display: grid; gap: 8px; }
+.oral-criteria { border: 0; padding: 0; margin: 0 0 14px; }
+.oral-criteria legend { font-weight: 600; margin-bottom: 10px; }
+.criterion { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0; line-height: 1.45; }
+.criterion input { flex: none; margin-top: 4px; }
 .grade-form .file-actions { margin: 8px 0; }
 .table-scroll { overflow-x: auto; margin-top: 20px; }
 .grades-table { width: 100%; min-width: 600px; border-collapse: collapse; background: white; text-align: left; }
@@ -315,8 +362,12 @@ defineExpose({ showOverview, entries, fileLoaded })
 .extra-oral { display: grid; gap: 4px; margin-top: 6px; font-size: 12px; }
 .extra-oral label { display: flex; flex-direction: column; gap: 4px; }
 .written-slot { display: flex; align-items: center; gap: 5px; font-size: 14px; white-space: nowrap; }
-.grade-entry, .grade-add { min-width: 34px; min-height: 34px; border: 1px solid #c5d6ca; border-radius: 6px; background: #f4f8f4; color: #20583b; font: inherit; cursor: pointer; }
-.grade-add { font-size: 20px; background: white; }
+.grade-entry, .grade-add, .comment-add { min-width: 34px; min-height: 34px; border: 1px solid #c5d6ca; border-radius: 6px; background: #f4f8f4; color: #20583b; font: inherit; cursor: pointer; }
+.grade-add, .comment-add { font-size: 20px; background: white; }
+.comment-add { position: relative; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; font-family: Arial, sans-serif; font-size: 20px; line-height: 1; vertical-align: middle; }
+.criteria-check { position: absolute; right: calc(100% + 6px); color: #1976d2; font: bold 16px/1 Arial, sans-serif; }
+.list-table .comment-add { float: right; margin-left: 6px; }
+.grade-cell .comment-add { align-self: flex-end; margin-left: auto; }
 .grade-add:disabled { opacity: .5; cursor: not-allowed; }
 </style>
 

@@ -34,8 +34,14 @@ export function validateWeights(weights) {
 export function validateFinalGrades(values) {
   return values && typeof values === 'object' && !Array.isArray(values) && Object.entries(values).every(([id, value]) => id.length > 0 && id.length <= 150 && typeof value === 'string' && value.length <= 20)
 }
-export function serializeGrades(classId, classTitle, students, entries, weights = null, finalGrades = {}, writtenResetAt = null) {
-  return JSON.stringify({ format: gradeFormat, version: 1, classId, classTitle, students: students.map(student => ({ id: String(student.id), name: student.name })), entries, ...(weights ? { weights } : {}), finalGrades, ...(writtenResetAt != null ? { writtenResetAt } : {}) }, null, 2) + '\n'
+export function validateParticipationComments(values) {
+  return values && typeof values === 'object' && !Array.isArray(values) && Object.entries(values).every(([id, value]) => id.length > 0 && id.length <= 150 && typeof value === 'string' && value.length <= 2000)
+}
+export function validateParticipationCriteria(values) {
+  return values && typeof values === 'object' && !Array.isArray(values) && Object.entries(values).every(([id, selected]) => id.length > 0 && id.length <= 150 && Array.isArray(selected) && selected.length <= 6 && new Set(selected).size === selected.length && selected.every(value => Number.isInteger(value) && value >= 1 && value <= 6))
+}
+export function serializeGrades(classId, classTitle, students, entries, weights = null, finalGrades = {}, writtenResetAt = null, participationComments = {}, participationCriteria = {}) {
+  return JSON.stringify({ format: gradeFormat, version: 1, classId, classTitle, students: students.map(student => ({ id: String(student.id), name: student.name })), entries, ...(weights ? { weights } : {}), finalGrades, participationComments, participationCriteria, ...(writtenResetAt != null ? { writtenResetAt } : {}) }, null, 2) + '\n'
 }
 
 // Existing files without a category contain oral grades.
@@ -46,7 +52,7 @@ export function gradesForStudent(entries, studentId, type) {
 }
 
 export const oralSlotLabels = { participation: 'Wortmeldungen', presentation: 'Präsentationen' }
-export const hasFixedOralSlots = classId => ['3bkgd1-1-grd', '3tgg1-2'].includes(classId)
+export const hasFixedOralSlots = () => true
 export function oralSlot(entries, studentId, slot) {
   return gradesForStudent(entries, studentId, 'oral').find(entry => entry.oralSlot === slot) || null
 }
@@ -86,7 +92,7 @@ export function updateOralSlot(entries, studentId, slot, value, options) {
   return previous ? entries.map(entry => entry.id === previous.id ? next : entry) : [...entries, next]
 }
 
-export const hasFixedWrittenSlots = classId => ['3bkgd1-1-grd', '3tgg1-2'].includes(classId)
+export const hasFixedWrittenSlots = classId => ['3bkgd1-1-grd', '3bkgd1-1-met', '3tgg1-2'].includes(classId)
 export const writtenSlots = classId => Array.from({ length: classId === '3tgg1-2' ? 5 : 4 }, (_, i) => i + 1)
 export function writtenSlot(entries, studentId, slot) {
   return gradesForStudent(entries, studentId, 'written').find(entry => entry.examSlot === slot) || null
