@@ -98,6 +98,7 @@ export async function exportPlanWord(root, mode, title, topic) {
       inline = []
     }
     for (const child of element.childNodes) {
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('topic-field')) { inline.push(child); continue }
       if (child.nodeType === Node.TEXT_NODE || !['TABLE', 'P', 'H1', 'H2', 'H3', 'H4', 'UL', 'OL', 'DIV'].includes(child.nodeName)) { inline.push(child); continue }
       flush()
       if (child.tagName === 'TABLE') {

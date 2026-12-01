@@ -17,8 +17,8 @@ import { displayDramaturgyTask, dramaturgyInfo } from './dramaturgy.js'
 import { applyStoryTiming, isTimingRow, timeForTask, taskWidthMinutes } from './storyTiming.js'
 import { parseStoryMapping, storyMappingGrid, storyPhaseHeading, storyPhaseContent } from './storyMapping.js'
 import { phaseDetails, serializeStoryMapping, changeStoryCard, addStoryCard, deleteStoryCard, moveStoryCard } from './storyMappingEditor.js'
-const props = defineProps({ text: { type: String, default: '' }, expanded: Boolean, readonly: Boolean, history: { type: Array, default: null }, entryIds: { type: Array, default: () => [] }, entryGuidance: { type: String, default: '' }, taskGuidance: { type: Object, default: () => ({}) }, classIds: { type: Array, default: () => [] }, arrangement: { type: String, default: '' }, arrangementDescriptions: { type: Object, default: () => ({}) } })
-const emit = defineEmits(['update:text', 'update:entryIds', 'update:entryGuidance', 'adjust-entry', 'update:taskGuidance', 'adjust-task', 'update:classIds', 'update:arrangement'])
+const props = defineProps({ text: { type: String, default: '' }, expanded: Boolean, readonly: Boolean, history: { type: Array, default: null }, entryIds: { type: Array, default: () => [] }, entryGuidance: { type: String, default: '' }, taskGuidance: { type: Object, default: () => ({}) }, classIds: { type: Array, default: () => [] }, arrangement: { type: String, default: '' }, arrangementDescriptions: { type: Object, default: () => ({}) }, outputDocumentIds: { type: Array, default: () => [] } })
+const emit = defineEmits(['update:text', 'update:entryIds', 'update:entryGuidance', 'adjust-entry', 'update:taskGuidance', 'adjust-task', 'update:classIds', 'update:arrangement', 'update:outputDocumentIds', 'create-document'])
 const map = computed(() => parseStoryMapping(props.text))
 const grid = computed(() => storyMappingGrid(map.value))
 const boardElement = ref(null)
@@ -53,6 +53,7 @@ function showArrangementInfo(name) { activeArrangement.value = name; arrangement
 const entryInfoOpen = ref(false)
 const selectedClasses = computed({ get: () => props.classIds, set: value => emit('update:classIds', value) })
 const selectedEntries = computed({ get: () => props.entryIds, set: value => emit('update:entryIds', value) })
+const selectedOutputDocuments = computed({ get: () => props.outputDocumentIds, set: value => emit('update:outputDocumentIds', value) })
 function showEntryInfo(item) { activeEntry.value = item; entryInfoOpen.value = true }
 const durationDialog = ref(false)
 const durationMinutes = ref(null)
@@ -221,12 +222,11 @@ function dropCard(target) {
       </div>
     </div>
     <p v-else class="empty-board">Noch keine Aktivitäten vorhanden. Füge über „Neue Karte“ eine Aktivität hinzu.</p>
-    <details v-if="!expanded" class="reference-example"><summary>Beispiel als Referenz: Unterrichtsdramaturgie – Farbmerkmale</summary><p>Das Beispiel zeigt eine 45-minütige Unterrichtsstunde mit Einstieg, Erarbeitung, Erkenntnis, Sicherung und Abschluss.</p><a href="/material/unterrichtsbaukasten/unterrichtsdramaturgie-farbmerkmale.pdf" target="_blank" rel="noopener">Beispiel als PDF öffnen</a><iframe src="/material/unterrichtsbaukasten/unterrichtsdramaturgie-farbmerkmale.pdf#view=FitH" title="Beispiel Unterrichtsdramaturgie Farbmerkmale"></iframe></details>
     <details v-if="visibleExtraRows.length" class="story-notes"><summary>Ergänzende Angaben</summary><section v-for="row in visibleExtraRows" :key="row.label"><h4>{{ row.label }}</h4><p v-for="value in row.values" :key="value.phase"><strong>{{ value.phase }}: </strong><StoryText :text="value.text" /></p></section></details>
     <section v-if="map.remainder" class="story-notes" aria-label="Ergänzungen zum Storymapping"><template v-for="(line, index) in map.remainder.split('\n').filter(line => line.trim())" :key="index"><h4 v-if="/^#{1,6}\s/.test(line)"><StoryText :text="line.replace(/^#{1,6}\s+/, '')" /></h4><p v-else><StoryText :text="line" /></p></template></section>
     <div class="output-placeholder" aria-label="Ausgabedokumente">
-      <Button label="Ausgabedokumente" outlined disabled />
-      <Button label="Ausgabedokument erstellen" disabled />
+      <Panel header="Ausgabedokumente" toggleable collapsed class="output-selection"><div class="entry-option"><Checkbox v-model="selectedOutputDocuments" input-id="output-verlaufsplan" value="verlaufsplan" :disabled="readonly" /><label for="output-verlaufsplan">Verlaufsplan</label><a href="/material/unterrichtsbaukasten/ausgabedokumente/verlaufsplan.pdf" target="_blank" rel="noopener noreferrer">Vorlage ansehen ↗</a></div></Panel>
+      <Button label="Ausgabedokument erstellen" :disabled="readonly || !outputDocumentIds.includes('verlaufsplan')" @click="emit('create-document')" />
     </div>
     <Dialog v-model:visible="arrangementInfoOpen" :header="activeArrangement || 'Lehr-Lern-Arrangement'" modal dismissable-mask :style="{ width: 'min(560px, calc(100vw - 32px))' }"><p>{{ arrangementDescriptions[activeArrangement] }}</p></Dialog>
     <Dialog v-model:visible="entryInfoOpen" :header="activeEntry?.title || 'Einstieg'" modal dismissable-mask :style="{ width: 'min(560px, calc(100vw - 32px))' }"><p>{{ activeEntry?.description }}</p></Dialog>
@@ -289,9 +289,6 @@ function dropCard(target) {
 .overview-step small { display: block; margin-top: 5px; }
 .tension-curve { display: block; width: 100%; height: 150px; }
 .curve-caption { color: #527684; font-size: 13px; text-align: center; }
-.reference-example { margin-top: 24px; border-top: 1px solid #dce3d9; padding-top: 16px; }
-.reference-example summary { cursor: pointer; font-weight: 600; }
-.reference-example iframe { display: block; width: 100%; height: 650px; margin-top: 12px; border: 1px solid #dce3d9; }
 .board-scroll { max-width: 100%; min-width: 0; overflow-x: auto; padding: 4px 2px 14px; }
 .phase-track { display: grid; column-gap: 16px; row-gap: 16px; align-items: stretch; }
 .story-phase, .task-track, .story-task, .subtask-stack { display: contents; }
@@ -314,6 +311,8 @@ function dropCard(target) {
 .editor-help { color: #526166; font-size: 14px; line-height: 1.6; }
 .empty-board { padding: 20px 0; color: #526166; }
 .output-placeholder { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.output-selection { width: min(440px, 100%); }
+.output-selection .entry-option { flex-wrap: wrap; }
 .story-notes { margin-top: 18px; border-top: 1px solid #dce3d9; padding-top: 16px; font-size: 16px; line-height: 1.7; }
 .story-notes summary { cursor: pointer; font-size: 14px; font-weight: 500; }
 .story-notes h4 { margin-bottom: 8px; }

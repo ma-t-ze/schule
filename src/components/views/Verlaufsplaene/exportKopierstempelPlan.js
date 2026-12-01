@@ -33,6 +33,7 @@ export async function exportKopierstempelPlan(root, mode, options = {}) {
       @page { size: A4 landscape; margin: 12mm 15mm; }
       .page { width: auto; margin: 0; padding: 0; }
       .doc { width: 100%; }
+      .topic-field { display: inline-block; vertical-align: top; }
       thead { display: table-header-group; }
       tr { break-inside: avoid; }
       th { background: white !important; }

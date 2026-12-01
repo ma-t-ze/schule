@@ -17,6 +17,8 @@ import { outputDocuments, validOutputDocumentIds, outputDocumentContext, storyMa
 import MaterialsDialog from './MaterialsDialog.vue'
 import GmtFortschritt from './GmtFortschritt.vue'
 import StoryMappingBoard from './StoryMappingBoard.vue'
+import GeneratedDocuments from './GeneratedDocuments.vue'
+import { parseVerlaufsplan, restoreGeneratedDocuments } from './generatedDocuments.js'
 import { addSuggestedSubtasks, replaceEntrySubtasks, replaceTaskSubtasks } from './lessonSubtasks.js'
 import { materialDocumentContext, restoreMaterialDocuments } from './materialDocuments.js'
 
@@ -46,6 +48,7 @@ const gmtDialogOpen = ref(false)
 const materialDocuments = ref([])
 function saveMaterials(value) { form.mediaMaterials = value.text; materialDocuments.value = value.documents }
 const selectedOutputDocumentIds = ref([])
+const generatedDocuments = ref([])
 const selectedTheoryIds = ref([])
 const theoryDocuments = computed(() => learningTheoryDocuments.map(item => ({ ...item, selected: selectedTheoryIds.value.includes(item.id) })))
 const learningTheoryText = computed(() => theoryContext(theoryDocuments.value))
@@ -133,7 +136,7 @@ const fullPrompt = computed(() => workflowStep.value === 'features' ? `${prompt.
 const promptTooLarge = computed(() => new TextEncoder().encode(fullPrompt.value).length > 60_000)
 const canSend = computed(() => workflowStep.value !== 'design' && (workflowStep.value === 'goal' ? form.topic.trim() : ['features', 'lesson'].includes(workflowStep.value) ? form.goal.trim() : classIds.value.length && form.goal.trim() && validTimes.value) && !promptTooLarge.value && prompt.value.trim() && !promptStale.value && !busy.value && !jobId.value && service.value === 'ready')
 const canReview = computed(() => hasDesign.value && selectedPerspectives.value.length && !busy.value && !jobId.value && service.value === 'ready')
-const phasesLocked = computed(() => busy.value && ['design', 'lesson', 'entry', 'task-adjust'].includes(jobType.value))
+const phasesLocked = computed(() => busy.value && ['design', 'lesson', 'entry', 'task-adjust', 'output-document'].includes(jobType.value))
 watch(automaticPrompt, () => { if (promptOverride.value !== null) promptStale.value = true })
 function chooseDuration(minutes) {
   const times = distributeDuration(minutes, [form.entryMinutes, form.mainMinutes, form.endMinutes])
@@ -165,14 +168,14 @@ function save() {
     localStorage.setItem(storageKey, JSON.stringify({
       version: 2, draftHistory: draftHistory.value, activeDraftId: activeDraftId.value, materialDocuments: materialDocuments.value, selectedOutputDocumentIds: selectedOutputDocumentIds.value, selectedAffectiveGoalIds: selectedAffectiveGoalIds.value, selectedCognitiveGoalIds: selectedCognitiveGoalIds.value, selectedTheoryIds: selectedTheoryIds.value, form: { ...form }, workflowStep: workflowStep.value, classIds: classIds.value, entryIds: entryIds.value,
       skills: skillOverride.value, activity: activityOverride.value, prompt: promptOverride.value, promptStale: promptStale.value,
-      lessonDraft: lessonDraft.value, entryGuidance: entryGuidance.value, taskGuidance: { ...taskGuidance }, jobTarget: jobTarget.value, phases: { ...phases }, notes: notes.value, legacyDraft: legacyDraft.value, rawResponse: rawResponse.value,
+      lessonDraft: lessonDraft.value, generatedDocuments: generatedDocuments.value, entryGuidance: entryGuidance.value, taskGuidance: { ...taskGuidance }, jobTarget: jobTarget.value, phases: { ...phases }, notes: notes.value, legacyDraft: legacyDraft.value, rawResponse: rawResponse.value,
       selectedPerspectives: selectedPerspectives.value, reviews: { ...reviews }, reviewSources: { ...reviewSources },
       jobId: jobId.value, jobType: jobType.value, jobPerspectives: jobPerspectives.value, jobSource: jobSource.value, jobMapping: jobMapping.value
     }))
     storageError.value = ''
   } catch { storageError.value = 'Die Eingaben können in diesem Browser nicht gespeichert werden. Kopiere deinen Entwurf vor dem Schließen, um ihn zu sichern.' }
 }
-watch([workflowStep, materialDocuments, selectedOutputDocumentIds, selectedAffectiveGoalIds, selectedCognitiveGoalIds, draftHistory, activeDraftId, selectedTheoryIds, form, classIds, entryIds, skillOverride, activityOverride, promptOverride, promptStale, lessonDraft, entryGuidance, taskGuidance, jobTarget, phases, notes, legacyDraft, rawResponse, selectedPerspectives, reviews, reviewSources, jobId, jobType, jobPerspectives, jobSource, jobMapping], save, { deep: true })
+watch([workflowStep, materialDocuments, selectedOutputDocumentIds, generatedDocuments, selectedAffectiveGoalIds, selectedCognitiveGoalIds, draftHistory, activeDraftId, selectedTheoryIds, form, classIds, entryIds, skillOverride, activityOverride, promptOverride, promptStale, lessonDraft, entryGuidance, taskGuidance, jobTarget, phases, notes, legacyDraft, rawResponse, selectedPerspectives, reviews, reviewSources, jobId, jobType, jobPerspectives, jobSource, jobMapping], save, { deep: true })
 const draftToDelete = ref(null)
 const deleteDraftDialogOpen = ref(false)
 function requestDeleteDraft(record) {
@@ -203,12 +206,13 @@ function archiveDraft(force = false) {
   const record = {
     id: activeDraftId.value, title: draftText === emptyStoryMapping ? (form.topic.trim() || form.goal.trim() || 'Unterrichtsentwurf').slice(0, 100) : draftTitle(draftText, form.goal), text: draftText,
     isExample: false, form: { ...form }, classIds: [...classIds.value], entryIds: [...entryIds.value], entryGuidance: entryGuidance.value, taskGuidance: { ...taskGuidance },
-    selectedTheoryIds: [...selectedTheoryIds.value], selectedCognitiveGoalIds: [...selectedCognitiveGoalIds.value], selectedAffectiveGoalIds: [...selectedAffectiveGoalIds.value], selectedOutputDocumentIds: [...selectedOutputDocumentIds.value], materialDocuments: materialDocuments.value.map(item => ({ ...item })), updatedAt: new Date().toISOString()
+    selectedTheoryIds: [...selectedTheoryIds.value], selectedCognitiveGoalIds: [...selectedCognitiveGoalIds.value], selectedAffectiveGoalIds: [...selectedAffectiveGoalIds.value], selectedOutputDocumentIds: [...selectedOutputDocumentIds.value], generatedDocuments: structuredClone(generatedDocuments.value.map(item => JSON.parse(JSON.stringify(item)))), materialDocuments: materialDocuments.value.map(item => ({ ...item })), updatedAt: new Date().toISOString()
   }
   if (existing) Object.assign(existing, record)
   else draftHistory.value.unshift(record)
 }
 watch(lessonDraft, () => archiveDraft(), { flush: 'sync' })
+watch(generatedDocuments, () => archiveDraft(true), { deep: true })
 function newLessonDraft() {
   if (busy.value || jobId.value) return
   archiveDraft(true)
@@ -221,6 +225,7 @@ function newLessonDraft() {
   materialDocuments.value = []
   selectedTheoryIds.value = []
   selectedOutputDocumentIds.value = []
+  generatedDocuments.value = []
   selectedCognitiveGoalIds.value = []
   selectedAffectiveGoalIds.value = []
   selectedPerspectives.value = []
@@ -261,6 +266,7 @@ async function openDraft(record) {
   selectedTheoryIds.value = (record.selectedTheoryIds || []).filter(id => learningTheoryDocuments.some(item => item.id === id))
   materialDocuments.value = restoreMaterialDocuments(record.materialDocuments)
   selectedOutputDocumentIds.value = validOutputDocumentIds(record.selectedOutputDocumentIds)
+  generatedDocuments.value = restoreGeneratedDocuments(record.generatedDocuments)
   selectedAffectiveGoalIds.value = validAffectiveGoalIds(record.selectedAffectiveGoalIds)
   selectedCognitiveGoalIds.value = validCognitiveGoalIds(record.selectedCognitiveGoalIds)
   lessonDraft.value = record.text
@@ -319,6 +325,11 @@ async function poll() {
         jobTarget.value = ''
         await nextTick()
         centerHeading.value?.focus()
+      } else if (jobType.value === 'output-document') {
+        const plan = parseVerlaufsplan(job.result)
+        plan.name = 'Matthias Heckel'
+        generatedDocuments.value.push({ id: crypto.randomUUID(), type: 'verlaufsplan', source: jobMapping.value, data: plan })
+        jobMapping.value = ''
       } else if (jobType.value === 'review') {
         const result = parseReview(job.result, jobPerspectives.value)
         Object.assign(reviews, result)
@@ -357,6 +368,20 @@ async function submit(type) {
     const job = await request('jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: submittedPrompt }) })
     jobId.value = job.id
     save(); schedulePoll()
+  } catch (cause) { busy.value = false; error.value = cause.message }
+}
+async function createOutputDocument() {
+  if (busy.value || jobId.value || !selectedOutputDocumentIds.value.includes('verlaufsplan')) return
+  if (!lessonDraft.value.trim()) { error.value = 'Bitte erstelle oder bearbeite zuerst ein Storymapping für die Stunde.'; return }
+  if (service.value !== 'ready') { error.value = 'Der lokale Dienst ist nicht verfügbar. Bitte die Verbindung prüfen.'; return }
+  const document = outputDocuments.find(item => item.id === 'verlaufsplan')
+  const requestText = `Erstelle einen konkreten, bearbeitbaren Verlaufsplan auf Deutsch für das folgende Storymapping. Lies und orientiere dich am Aufbau der Vorlage ${document.source} sowie am Original ${document.href} (Projektdatei public${document.href}). Die Vorlage ist ein Beispiel; übernimm keine dortigen Namen, Zeiten oder Inhalte als Fakten. Nutze das gegebene Lernziel und die Unterrichtsschritte. Fülle unbekannte Angaben mit einer leeren Zeichenkette, erfinde keine Namen, Daten, Uhrzeiten oder Materialien. Wenn keine Zeitangabe zu einer Phase vorliegt, lasse sie offen. Lies zusätzlich src/components/views/Verlaufsplaene/zeichenKurzplan.js und src/components/views/Verlaufsplaene/ZeichenVerlaufsplan.vue als verbindliche Vorlagen für Gliederung, Stil und Kürze. Der Plan ist eine knappe tabellarische Übersicht, keine Unterrichtsausarbeitung. Formuliere für Schüler-Aktivität und Lehrer-Aktivität jeweils ein bis zwei kurze, aussagekräftige Sätze, etwa im Umfang und Stil der Einträge in zeichenKurzplan.js. Beschreibe konkret, was die Lernenden beziehungsweise die Lehrkraft in der Phase tun, und ergänze bei Bedarf den zentralen Ablauf oder das Ergebnis. Schreibe keine bloßen Stichworte, aber auch keine ausführlichen Arbeitsaufträge, langen Erklärungen, Wiederholungen oder Romane. Zum Beispiel: „Die SuS vergleichen verschiedene Rottöne und beschreiben ihre Unterschiede.“ und „Die Lehrkraft zeigt Farbbeispiele und sammelt die Beobachtungen im Plenum.“ Methode und Medien sind jeweils kurze Stichworte. Phase / Zeit enthält nur Phasenname und vorhandene Dauer bzw. Uhrzeit. Zerlege bei Bedarf eine Phase in mehrere kurze Zeilen, statt lange Sätze zu schreiben. Übernimm das Lernziel vollständig, aber erfinde keine zusätzlichen Lernziele. Plane schlüssige Schüler- und Lehreraktivitäten sowie passende Methoden und Medien. Gib ausschließlich gültiges JSON ohne Markdown zurück, mit genau diesen Schlüsseln: {"titel":"...","name":"...","klasse":"...","fach":"...","datum":"...","stunde":"...","ausbilder":"...","mentor":"...","lernziele":"...","phasen":[{"phase":"Phase / Zeit","schueler":"Schüler-Aktivität","lehrkraft":"Lehrer-Aktivität","methode":"Methode","medien":"Medien"}]}. Jeder Wert ist eine Zeichenkette; phasen enthält mindestens eine Zeile.\n\n${basicPreparationContext(form)}\nKlasse: ${classes.filter(item => classIds.value.includes(item.id)).map(item => item.label).join(', ') || 'nicht angegeben'}\nLernziel: ${form.goal || 'nicht angegeben'}\nVorgaben: ${form.requirements || 'keine'}\nLehr-Lern-Arrangement: ${form.arrangement || 'nicht angegeben'}\n\nStorymapping:\n${lessonDraft.value}`
+  if (new TextEncoder().encode(requestText).length > 60_000) { error.value = 'Der Auftrag ist zu lang. Bitte den Unterrichtsentwurf kürzen.'; return }
+  jobType.value = 'output-document'; jobMapping.value = lessonDraft.value
+  busy.value = true; error.value = ''
+  try {
+    const job = await request('jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: requestText }) })
+    jobId.value = job.id; save(); schedulePoll()
   } catch (cause) { busy.value = false; error.value = cause.message }
 }
 async function adjustEntrySubtasks() {
@@ -422,6 +447,7 @@ onMounted(async () => {
       workflowStep.value = ['goal', 'features', 'lesson', 'design'].includes(saved.workflowStep) ? saved.workflowStep : (saved.form.goal ? 'design' : 'goal')
       materialDocuments.value = restoreMaterialDocuments(saved.materialDocuments)
       selectedOutputDocumentIds.value = validOutputDocumentIds(saved.selectedOutputDocumentIds)
+      generatedDocuments.value = restoreGeneratedDocuments(saved.generatedDocuments)
       selectedAffectiveGoalIds.value = validAffectiveGoalIds(saved.selectedAffectiveGoalIds)
       selectedCognitiveGoalIds.value = validCognitiveGoalIds(saved.selectedCognitiveGoalIds)
       draftHistory.value = restoreHistory(saved.draftHistory)
@@ -457,7 +483,7 @@ onMounted(async () => {
         legacyDraft.value += `\n\n## Bisheriger manueller Prompt\n\n${saved.prompt}`
       }
       jobId.value = /^[a-f0-9-]{36}$/.test(saved.jobId) ? saved.jobId : ''
-      jobType.value = ['review', 'goal', 'features', 'lesson', 'entry', 'task-adjust'].includes(saved.jobType) ? saved.jobType : 'design'
+      jobType.value = ['review', 'goal', 'features', 'lesson', 'entry', 'task-adjust', 'output-document'].includes(saved.jobType) ? saved.jobType : 'design'
       jobPerspectives.value = Array.isArray(saved.jobPerspectives) ? saved.jobPerspectives.filter(id => perspectives.some(item => item.id === id)) : []
       jobSource.value = typeof saved.jobSource === 'string' ? saved.jobSource : ''
       jobMapping.value = typeof saved.jobMapping === 'string' ? saved.jobMapping : ''
@@ -553,7 +579,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
       </Dialog>
       <section class="mapping-section" aria-labelledby="proposal-heading"><div class="column-heading"><p class="eyebrow">STUNDENENTWURF</p><h2 id="proposal-heading" ref="centerHeading" tabindex="-1">Aktuelles Storymapping</h2></div>
         <p v-if="!lessonDraft" class="help">Das Grundgerüst ist noch unausgefüllt. Ergänze passende Handlungsschritte oder erstelle einen Vorschlag.</p>
-          <StoryMappingBoard :key="boardVersion" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" />
+          <StoryMappingBoard :key="boardVersion" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" v-model:output-document-ids="selectedOutputDocumentIds" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" @create-document="createOutputDocument" />
+          <GeneratedDocuments :documents="generatedDocuments" :current-source="lessonDraft" @delete="generatedDocuments = generatedDocuments.filter(item => item.id !== $event)" />
           <Panel header="Vergangene Unterrichtsentwürfe" toggleable collapsed class="history-panel">
             <p v-if="!draftHistory.length" class="help">Keine gespeicherten Unterrichtsentwürfe vorhanden.</p>
             <div class="history-list">
