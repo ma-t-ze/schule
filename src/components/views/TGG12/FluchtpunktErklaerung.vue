@@ -8,13 +8,16 @@ const canvasHost = ref(null)
 const farDistance = ref(7)
 const rotationY = ref(0)
 const rotationX = ref(0)
-const running = ref(true)
+const running = ref(false)
 const showRays = ref(true)
 const showVanishing = ref(true)
 const rotateAutomatically = ref(false)
 const vanishingStates = ref([])
 const error = ref('')
 const nearDistance = 4
+const showMeasurement = ref(false)
+const measurementStatus = ref('')
+const projectionValues = ref(null)
 const planeDistance = 2
 let renderer, scene, camera, controls, observer, animation, lastTime
 let changingGeometry, rayGroup, vanishingGroup
@@ -72,6 +75,8 @@ function rebuildGeometry() {
   const center = point(0, -.2, -(nearDistance + far) / 2)
   const rotation = new THREE.Euler(THREE.MathUtils.degToRad(rotationX.value), THREE.MathUtils.degToRad(rotationY.value), 0, 'YXZ')
   for (const vertex of vertices) vertex.sub(center).applyEuler(rotation).add(center)
+  const frontDepth = -vertices[0].z, backDepth = -vertices[4].z
+  projectionValues.value = { frontDepth, backDepth, frontScale: planeDistance / frontDepth, backScale: planeDistance / backDepth }
   const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]
   const body = new THREE.Mesh(new THREE.BoxGeometry(2, 1.3, far - nearDistance), new THREE.MeshBasicMaterial({ color: 0x99b8ce, transparent: true, opacity: .19, depthWrite: false, side: THREE.DoubleSide }))
   body.position.copy(center)
@@ -92,6 +97,13 @@ function rebuildGeometry() {
     const intersection = projectToPlane(vertex); intersection.z += .012
     const dot = new THREE.Mesh(dotGeometry, dotMaterial); dot.position.copy(intersection); dot.renderOrder = 6
     changingGeometry.add(dot)
+  }
+  // Show the very same endpoints and image points used for the scale calculation.
+  for (const [label, vertex, color] of [['Vorne', vertices[0], '#208044'], ['Hinten', vertices[4], '#b7671a']]) {
+    const projection = projectToPlane(vertex); projection.z += .035
+    changingGeometry.add(lineBetween(point(0, 0, 0), vertex, color === '#208044' ? 0x208044 : 0xe3791c, { depthTest: false }))
+    const marker = makeLabel(`${label} · Bildpunkt`, color)
+    marker.scale.set(1.05, .24, 1); marker.position.copy(projection).add(point(0, .13, 0)); changingGeometry.add(marker)
   }
   // A vanishing point is the intersection of the image plane with a line
   // through the eye parallel to the corresponding family of edges.
@@ -123,6 +135,44 @@ function rebuildGeometry() {
     if (vanishingLabels[index]) { vanishingLabels[index].position.copy(target).add(point(0, .22, 0)); vanishingLabels[index].visible = showVanishing.value }
     states.push({ label: family.label, state: Math.abs(target.x) > 1.35 || Math.abs(target.y) > 1 ? 'auf der gedachten Verlängerung der Bildebene' : 'auf der Bildebene' })
   })
+  if (showMeasurement.value) {
+    const start = vertices[0], end = vertices[4]
+    const direction = end.clone().sub(start).normalize()
+    if (Math.abs(direction.y) > 1e-5 || Math.abs(direction.z) < .02) {
+      measurementStatus.value = 'Die Messpunktkonstruktion gilt für eine waagerechte Tiefenkante. Stelle die Neigung auf 0° und wähle eine Richtung, die nicht parallel zur Bildebene ist.'
+    } else {
+      const planeStart = start.clone().addScaledVector(direction, (-planeDistance - start.z) / direction.z)
+      const projectedEnd = projectToPlane(end)
+      const vanishing = direction.clone().multiplyScalar(-planeDistance / direction.z)
+      const ratio = (projectedEnd.y - planeStart.y) / (vanishing.y - planeStart.y)
+      const radius = Math.hypot(vanishing.x, planeDistance)
+      const distance = planeStart.distanceTo(end)
+      const candidates = [-1, 1].map(sign => {
+        const x = vanishing.x + sign * radius
+        return { x, tx: (projectedEnd.x - ratio * x) / (1 - ratio) }
+      }).sort((a, b) => Math.abs(Math.abs(a.tx - planeStart.x) - distance) - Math.abs(Math.abs(b.tx - planeStart.x) - distance))
+      const chosen = candidates[0]
+      if (![planeStart.x, projectedEnd.x, chosen.x, chosen.tx].every(Number.isFinite) || Math.max(Math.abs(planeStart.x), Math.abs(chosen.x), Math.abs(chosen.tx)) > 8 || Math.abs(1 - ratio) < 1e-4) {
+        measurementStatus.value = 'Die Messpunkte liegen bei dieser Stellung außerhalb des dargestellten Bereichs. Drehe den Quader etwas zurück.'
+      } else {
+        const offset = .035
+        const A = point(planeStart.x, planeStart.y, -planeDistance + offset)
+        const B = point(projectedEnd.x, projectedEnd.y, -planeDistance + offset)
+        const F = point(vanishing.x, vanishing.y, -planeDistance + offset)
+        const M = point(chosen.x, 0, -planeDistance + offset)
+        const T = point(chosen.tx, planeStart.y, -planeDistance + offset)
+        changingGeometry.add(lineBetween(A, T, 0xe3791c, { depthTest: false }))
+        changingGeometry.add(lineBetween(T, M, 0xe3791c, { dashed: true, depthTest: false }))
+        changingGeometry.add(lineBetween(A, F, 0x208044, { dashed: true, depthTest: false }))
+        for (const [label, position, color] of [['A', A, '#208044'], ['T', T, '#b7671a'], ['M', M, '#b7671a'], ['B', B, '#208044']]) {
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 8), new THREE.MeshBasicMaterial({ color: label === 'T' || label === 'M' ? 0xe3791c : 0x208044, depthTest: false }))
+          dot.position.copy(position); dot.renderOrder = 7; changingGeometry.add(dot)
+          const marker = makeLabel(label, color); marker.scale.set(.4, .18, 1); marker.position.copy(position).add(point(0, .13, 0)); changingGeometry.add(marker)
+        }
+        measurementStatus.value = `Orange: tatsächliche Länge A–T (${distance.toFixed(2).replace('.', ',')} Einheiten) auf der verlängerten Bildebene. Die Verbindung T–M schneidet die Tiefenlinie A–F₁ im Bildpunkt B des hinteren Quaderendes. A ist der verlängerte Schnittpunkt der Raumkante mit der Bildebene.`
+      }
+    }
+  }
   vanishingStates.value = states
   scene.add(changingGeometry)
 }
@@ -152,7 +202,7 @@ function animate(time) {
 function changeDistance(event) { running.value = false; farDistance.value = Number(event.target.value) }
 watch([farDistance, rotationX, rotationY], rebuildGeometry)
 watch(showRays, visible => { if (rayGroup) rayGroup.visible = visible })
-watch(showVanishing, () => rebuildGeometry())
+watch([showVanishing, showMeasurement], () => rebuildGeometry())
 onMounted(() => {
   try {
     scene = new THREE.Scene(); scene.background = new THREE.Color('#f5f7f6')
@@ -187,8 +237,16 @@ onBeforeUnmount(() => { cancelAnimationFrame(animation); observer?.disconnect();
 <template>
   <section class="explainer" aria-labelledby="vanishing-explainer-title">
     <div class="heading"><div><p class="eyebrow">PROJEKTION VERSTEHEN</p><h2 id="vanishing-explainer-title">Warum entsteht ein Fluchtpunkt?</h2><p>Drehe die Szene und verfolge, wie die Kanten des Quaders auf die Bildebene projiziert werden.</p></div><div class="actions"><Button :label="running ? 'Animation pausieren' : 'Animation abspielen'" outlined size="small" @click="running = !running" /><Button label="Ansicht zurücksetzen" outlined size="small" @click="resetView" /></div></div>
-    <div class="scene-controls"><label for="far-distance">Entfernung des hinteren Quaderendes <strong>{{ farDistance.toFixed(1).replace('.', ',') }} Einheiten</strong></label><input id="far-distance" type="range" min="4.5" max="9" step="0.05" :value="farDistance" @input="changeDistance" /><label for="cube-yaw">Quader seitlich drehen <strong>{{ rotationY }}°</strong></label><input id="cube-yaw" v-model.number="rotationY" type="range" min="-60" max="60" step="1" /><label for="cube-pitch">Quader neigen <strong>{{ rotationX }}°</strong></label><input id="cube-pitch" v-model.number="rotationX" type="range" min="-45" max="45" step="1" /><Button label="Quader zurücksetzen" outlined size="small" @click="rotationY = 0; rotationX = 0" /><label class="checkbox"><input v-model="showRays" type="checkbox" /> Projektionsstrahlen anzeigen</label><label class="checkbox"><input v-model="showVanishing" type="checkbox" /> Fluchtpunkte und Verlängerungen anzeigen</label><label class="checkbox"><input v-model="rotateAutomatically" type="checkbox" /> Quader automatisch drehen</label></div>
+    <div class="scene-controls"><label for="far-distance">Entfernung des hinteren Quaderendes <strong>{{ farDistance.toFixed(1).replace('.', ',') }} Einheiten</strong></label><input id="far-distance" type="range" min="4.5" max="9" step="0.05" :value="farDistance" @input="changeDistance" /><label for="cube-yaw">Quader seitlich drehen <strong>{{ rotationY }}°</strong></label><input id="cube-yaw" v-model.number="rotationY" type="range" min="-60" max="60" step="1" /><label for="cube-pitch">Quader neigen <strong>{{ rotationX }}°</strong></label><input id="cube-pitch" v-model.number="rotationX" type="range" min="-45" max="45" step="1" /><Button label="Quader zurücksetzen" outlined size="small" @click="rotationY = 0; rotationX = 0" /><label class="checkbox"><input v-model="showRays" type="checkbox" /> Projektionsstrahlen anzeigen</label><label class="checkbox"><input v-model="showVanishing" type="checkbox" /> Fluchtpunkte und Verlängerungen anzeigen</label><label class="checkbox"><input v-model="showMeasurement" type="checkbox" /> Messpunktkonstruktion anzeigen</label><label class="checkbox"><input v-model="rotateAutomatically" type="checkbox" /> Quader automatisch drehen</label></div>
     <div ref="canvasHost" class="three-scene" role="img" aria-label="Drehbare 3D-Szene mit Auge, Bildebene, Quader und Projektionsstrahlen" />
+    <div v-if="projectionValues" class="projection-rule">
+      <strong>Die Regel für die Verkürzung</strong>
+      <p>Bildmaßstab = Abstand Auge–Bildebene ÷ Abstand des Raumpunkts zur Augenebene. Die Abstände werden senkrecht zur Bildebene gemessen. Die seitlichen und vertikalen Abstände des Raumpunkts vom Auge werden mit diesem Faktor multipliziert. Je größer der Tiefenabstand, desto kleiner der Bildmaßstab.</p>
+      <div class="projection-calculation"><span>Vorderer Eckpunkt: {{ planeDistance.toFixed(2).replace('.', ',') }} ÷ {{ projectionValues.frontDepth.toFixed(2).replace('.', ',') }} = <strong>{{ projectionValues.frontScale.toFixed(3).replace('.', ',') }}</strong></span><span>Hinterer Eckpunkt: {{ planeDistance.toFixed(2).replace('.', ',') }} ÷ {{ projectionValues.backDepth.toFixed(2).replace('.', ',') }} = <strong>{{ projectionValues.backScale.toFixed(3).replace('.', ',') }}</strong></span></div>
+      <p>Die markierten Bildpunkte liegen auf ihren Sehstrahlen. Ihre Verbindung ist die verkürzte Kante. Verschiebe das hintere Quaderende oder drehe den Quader: Die Werte und Bildpunkte ändern sich direkt mit.</p>
+      <p>Für die Messpunktmethode kannst du zusätzlich oben „Messpunktkonstruktion anzeigen“ auswählen.</p>
+    </div>
+    <p v-if="showMeasurement" class="measurement-note" role="status">{{ measurementStatus }}</p>
     <p v-if="showVanishing" class="vanishing-status" role="status"><span v-for="item in vanishingStates" :key="item.label">{{ item.label }}: {{ item.state }}<br /></span></p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p class="gesture">Mit der Maus oder einem Finger drehen · mit Mausrad oder zwei Fingern zoomen · mit rechter Maustaste verschieben</p>
@@ -199,5 +257,9 @@ onBeforeUnmount(() => { cancelAnimationFrame(animation); observer?.disconnect();
 </template>
 
 <style scoped>
+.projection-rule { margin: 18px 0; padding: 16px; background: color-mix(in srgb, var(--school-primary) 8%, var(--school-surface)); border-left: 4px solid var(--school-primary); line-height: 1.5; }
+.projection-rule p { margin: 8px 0; }
+.projection-calculation { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.measurement-note { font-size: .9rem; line-height: 1.5; }
 .explainer { margin-top: 24px; padding: 24px; background: var(--school-surface); border: 1px solid var(--school-border); border-radius: var(--school-panel-radius); }.heading { display: flex; justify-content: space-between; align-items: start; gap: 20px; }.heading h2 { font-size: 1.45rem; font-weight: 500; margin: 6px 0; }.heading p:not(.eyebrow),.gesture,.detail { color: var(--school-text); opacity: .75; line-height: 1.5; }.eyebrow { color: var(--school-primary); font-size: .75rem; letter-spacing: .1em; font-weight: 600; margin: 0; }.actions { display: flex; gap: 8px; flex-wrap: wrap; }.scene-controls { display: grid; gap: 10px; max-width: 570px; margin: 18px 0; }.scene-controls > label:first-child { display: flex; justify-content: space-between; gap: 12px; }.scene-controls input[type=range] { width: 100%; accent-color: var(--school-primary); }.checkbox { display: flex; align-items: center; gap: 8px; }.checkbox input { accent-color: var(--school-primary); }.three-scene { width: 100%; height: clamp(380px, 48vw, 600px); border: 1px solid var(--school-border); background: #f5f7f6; overflow: hidden; touch-action: none; }.three-scene :deep(canvas) { display: block; width: 100%; height: 100%; }.gesture { font-size: .85rem; }.legend { display: flex; gap: 10px 24px; flex-wrap: wrap; font-size: .9rem; }.legend span { display: flex; align-items: center; gap: 7px; }.legend i { width: 18px; height: 4px; display: inline-block; }.green { background: #208044; }.orange { background: #e3791c; }.dark-blue { background: #264c86; }.vanishing-status { font-size: .9rem; line-height: 1.5; color: var(--school-text); }.blue { background: #4287bb; }.explanation { margin-top: 20px; padding: 16px; background: color-mix(in srgb, var(--school-primary) 8%, var(--school-surface)); border-left: 4px solid var(--school-primary); line-height: 1.6; }.detail { font-size: .9rem; margin-bottom: 0; }.error { color: #b42318; } @media(max-width: 850px) { .heading { flex-direction: column; } } @media(max-width: 480px) { .explainer { padding: 16px; }.three-scene { height: 340px; } }
 </style>

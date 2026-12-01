@@ -70,7 +70,7 @@ const emptyStoryMapping = `# Storymapping
 
 | Aktivität | Einleitung | Hauptteil | Schluss |
 | --- | --- | --- | --- |
-| Tasks | 1. Exposition: Der Einstieg | 2. Steigende Handlung: Erarbeitung<br>3. Erkenntnis<br>4. Sicherung | 5. Lösung: Abschluss & Ausblick |
+| Tasks | 1. Exposition: Der Einstieg | 2. Steigende Handlung: Erarbeitung<br>3. Klimax: Erkenntnis herausarbeiten<br>4. Ergebnissicherung, Festigung, Lernzielkontrolle | 5. Lösung: Abschluss & Ausblick |
 `
 const visibleStoryMapping = computed({
   get: () => lessonDraft.value.trim() ? lessonDraft.value : emptyStoryMapping,

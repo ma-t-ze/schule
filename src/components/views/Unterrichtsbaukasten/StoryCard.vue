@@ -49,7 +49,8 @@ defineEmits(['edit', 'move', 'delete', 'drag-start', 'drag-end', 'drop'])
 .card-number { font-size: 14px; font-weight: 600; margin-right: auto; }
 .card-toolbar-spacer { flex: 1; }
 .drop-active { outline: 3px solid #347449; outline-offset: 2px; }
-.task-card .card-header-shell { min-height: var(--task-header-height, 0px); }
+.task-card .card-header-shell { min-height: var(--task-header-height, 0px); flex: none; }
+.task-card .card-header-inner { display: flow-root; }
 .story-example { margin: 0; padding-top: 9px; border-top: 1px solid #5d9bbd; font-size: 14px; line-height: 1.5; }
 .swatch-rows { margin-top: 10px; }
 .swatches { display: flex; gap: 3px; margin-top: 6px; }

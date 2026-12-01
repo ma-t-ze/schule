@@ -4,7 +4,7 @@ import { serializeStoryMapping } from './storyMappingEditor.js'
 const destinations = [
   { key: 'exposition', phase: /^(einleitung|einstieg)\b/i, task: /exposition/i },
   { key: 'erarbeitung', phase: /^hauptteil\b/i, task: /steigende handlung/i },
-  { key: 'hoehepunkt', phase: /^hauptteil\b/i, task: /höhepunkt|erkenntnis/i },
+  { key: 'hoehepunkt', phase: /^hauptteil\b/i, task: /höhepunkt|erkenntnis|klimax/i },
   { key: 'sicherung', phase: /^hauptteil\b/i, task: /sicherung/i },
   { key: 'katastrophe', phase: /^schluss\b/i, task: /katastrophe|lösung\s*:\s*abschluss/i }
 ]

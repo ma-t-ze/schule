@@ -5,6 +5,7 @@ import Button from 'primevue/button'
 import SelectButton from 'primevue/selectbutton'
 import Slider from 'primevue/slider'
 import FluchtpunktErklaerung from './FluchtpunktErklaerung.vue'
+import PerspektiveBeobachter from './PerspektiveBeobachter.vue'
 
 const modes = [
   { label: 'Dimetrie', value: 'dimetric' },
@@ -20,6 +21,8 @@ const height = ref(560)
 const leftPoint = ref(0.15)
 const rightPoint = ref(0.85)
 const centralX = ref(0.5)
+const centralZoom = ref(1)
+const centralObjectY = ref(0)
 const horizon = ref(0.42)
 const objectX = ref(0)
 const objectY = ref(0)
@@ -35,6 +38,7 @@ const points = computed(() => mode.value === 'one'
   ? [{ id: 'center', label: 'F', x: centralX.value * width.value, y: horizon.value * height.value }]
   : mode.value === 'two' ? [{ id: 'left', label: 'F₁', x: leftPoint.value * width.value, y: horizon.value * height.value }, { id: 'right', label: 'F₂', x: rightPoint.value * width.value, y: horizon.value * height.value }] : [])
 const lines = ref([])
+const constructionPoints = ref([])
 const silhouette = ref('')
 const maskId = `cube-mask-${Math.random().toString(36).slice(2)}`
 function convexHull(points) {
@@ -48,6 +52,11 @@ function convexHull(points) {
 }
 const measurements = ref([])
 const formatNumber = value => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 }).format(value)
+const centralMetrics = computed(() => {
+  const distance = 6 / centralZoom.value
+  const eyeHeight = 1.8 + (.42 - horizon.value) * 12 * Math.tan(THREE.MathUtils.degToRad(42) / 2)
+  return { distance: distance - 1, eyeHeight, shortening: (distance - 1) / (distance + 1) }
+})
 const perspectiveInsight = computed(() => {
   if (mode.value !== 'two') return null
   const left = (0.5 - leftPoint.value) * width.value
@@ -83,9 +92,10 @@ function updateView() {
     const focal = h / (2 * Math.tan(THREE.MathUtils.degToRad(42) / 2))
     // Keep the cube near the image centre while moving the projection centre.
     // Translating the eye changes the visible depth faces without rotating the front face.
+    const distance = 6 / centralZoom.value
     const eyeX = (centralX.value * w - w / 2) * 6 / focal
-    const eyeY = (h / 2 - horizon.value * h) * 6 / focal
-    camera.position.set(eyeX, eyeY, 6)
+    const eyeY = (.42 - horizon.value) * h * 6 / focal
+    camera.position.set(eyeX, eyeY, distance)
     camera.lookAt(eyeX, eyeY, 0)
     camera.setViewOffset(w, h, w / 2 - centralX.value * w, h / 2 - horizon.value * h, w, h)
   } else {
@@ -108,13 +118,14 @@ function updateView() {
     const dx = objectX.value * w * factor
     const dy = -objectY.value * h * factor
     cubeGroup.position.set(Math.cos(cameraYaw) * dx, dy, -Math.sin(cameraYaw) * dx)
-  } else cubeGroup.position.set(0, 0, 0)
+  } else cubeGroup.position.set(0, mode.value === 'one' ? centralObjectY.value : 0, 0)
   cubeGroup.updateMatrixWorld(true)
   camera.updateProjectionMatrix()
   camera.updateMatrixWorld()
   renderer.render(scene, camera)
   if (mode.value === 'one' || mode.value === 'two') {
     const projectCube = (x, y, z) => projectPoint(cubeGroup.localToWorld(new THREE.Vector3(x, y, z)))
+    constructionPoints.value = mode.value === 'one' ? [{ ...projectCube(-1, 1, 1), label: 'A' }, { ...projectCube(-1, 1, -1), label: 'B' }] : []
     const vertices = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => projectCube(x, y, z))))
     silhouette.value = convexHull(vertices)
     const makeLine = (start, target) => ({ x1: start.x, y1: start.y, x2: target.x, y2: target.y })
@@ -178,7 +189,9 @@ function setSymmetricDistance(distance) {
   leftPoint.value = 0.5 - distance / 2
   rightPoint.value = 0.5 + distance / 2
 }
-function reset() { leftPoint.value = .15; rightPoint.value = .85; centralX.value = .5; horizon.value = .42; objectX.value = 0; objectY.value = 0 }
+function setZoom(value) { centralZoom.value = Math.max(.5, Math.min(2.5, value)) }
+function zoomScene(event) { if (mode.value !== 'one') return; event.preventDefault(); setZoom(centralZoom.value * Math.exp(-event.deltaY * .001)) }
+function reset() { leftPoint.value = .15; rightPoint.value = .85; centralX.value = .5; centralZoom.value = 1; centralObjectY.value = 0; horizon.value = .42; objectX.value = 0; objectY.value = 0 }
 onMounted(async () => {
   await nextTick()
   try {
@@ -188,7 +201,7 @@ onMounted(async () => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.outputColorSpace = THREE.SRGBColorSpace
     mount.value.appendChild(renderer.domElement)
-    const faces = [0x8eb6dd, 0x719cc6, 0xa8c9e5, 0x638bb2, 0xc4ddf0, 0x759fc8].map(color => new THREE.MeshBasicMaterial({ color }))
+    const faces = [0x8eb6dd, 0x719cc6, 0xa8c9e5, 0x638bb2, 0xc4ddf0, 0x759fc8].map(color => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .48, depthWrite: false }))
     cube = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), faces)
     cubeGroup = new THREE.Group()
     cubeGroup.add(cube)
@@ -204,7 +217,7 @@ onMounted(async () => {
     observer.observe(sceneElement.value)
   } catch { problem.value = 'Die 3D-Ansicht konnte nicht gestartet werden. Bitte prüfe, ob WebGL im Browser aktiviert ist.' }
 })
-watch([mode, leftPoint, rightPoint, centralX, horizon, objectX, objectY], updateView)
+watch([mode, leftPoint, rightPoint, centralX, centralZoom, centralObjectY, horizon, objectX, objectY], updateView)
 onBeforeUnmount(() => { observer?.disconnect(); cube?.geometry.dispose(); cube?.material.forEach(material => material.dispose()); scene?.traverse(object => { if (object.isLineSegments) { object.geometry.dispose(); object.material.dispose() } }); renderer?.dispose(); renderer?.domElement.remove() })
 </script>
 
@@ -214,15 +227,32 @@ onBeforeUnmount(() => { observer?.disconnect(); cube?.geometry.dispose(); cube?.
     <header><p class="eyebrow">LEHRERANSICHT · BPE 8.2 UND 8.3</p><h1>Räumliche Darstellung</h1><p>Vergleiche die Darstellungsarten an einem Würfel und verschiebe die Fluchtpunkte direkt im Bild.</p></header>
     <section class="controls" aria-label="Darstellungsart"><label>Darstellungsart</label><SelectButton v-model="mode" :options="modes" option-label="label" option-value="value" :allow-empty="false" aria-label="Darstellungsart" /></section>
     <div class="layout"><section class="visual-panel"><div class="visual-heading"><div><h2>{{ description.title }}</h2><p>{{ description.detail }}</p></div><Button v-if="mode === 'one' || mode === 'two'" label="Zurücksetzen" size="small" outlined @click="reset" /></div>
-      <div ref="sceneElement" class="scene" @pointermove="moveDrag" @pointerup="stopDrag" @pointercancel="stopDrag">
+      <div ref="sceneElement" class="scene" :class="{ 'scene-with-insets': mode === 'one' }" @wheel="zoomScene" @pointermove="moveDrag" @pointerup="stopDrag" @pointercancel="stopDrag">
         <div ref="mount" class="canvas-host" :class="{ movable: mode === 'two' }" aria-label="Dreidimensionale Würfeldarstellung" @pointerdown="startObjectDrag" />
         <svg v-if="mode === 'one' || mode === 'two'" class="overlay" :viewBox="`0 0 ${width} ${height}`" aria-label="Horizont und Fluchtpunkte">
           <defs><mask :id="maskId" maskUnits="userSpaceOnUse" x="0" y="0" :width="width" :height="height"><rect x="0" y="0" :width="width" :height="height" fill="white" /><polygon :points="silhouette" fill="black" stroke="black" stroke-width="2" /></mask></defs>
-          <g :mask="`url(#${maskId})`"><line x1="0" :y1="horizon * height" :x2="width" :y2="horizon * height" class="horizon" /><g v-if="showGuides"><line v-for="(line, index) in lines" :key="index" v-bind="line" class="guide" /></g></g>
+          <g :mask="`url(#${maskId})`"><line x1="0" :y1="horizon * height" :x2="width" :y2="horizon * height" class="horizon" /></g>
+          <g v-if="showGuides"><line v-for="(line, index) in lines" :key="index" v-bind="line" class="guide" /></g>
+          <g v-for="point in constructionPoints" :key="point.label" class="construction-point"><circle :cx="point.x" :cy="point.y" r="5" /><text :x="point.x - 10" :y="point.y - 10" text-anchor="end">{{ point.label }}</text></g>
+          <line x1="0" :y1="horizon * height" :x2="width" :y2="horizon * height" class="horizon-handle" @pointerdown="startDrag($event, 'horizon')" />
           <text x="12" :y="horizon * height - 8" class="horizon-label">Horizont</text>
           <g v-for="point in points" :key="point.id" class="point" role="slider" tabindex="0" :aria-label="`Fluchtpunkt ${point.label}. Mit Pfeiltasten verschieben.`" :aria-valuemin="0" :aria-valuemax="100" :aria-valuenow="Math.round(point.x / width * 100)" :aria-valuetext="`Horizontal ${Math.round(point.x / width * 100)} Prozent, Horizont ${Math.round(horizon * 100)} Prozent`" @pointerdown="startDrag($event, point.id)" @keydown="nudge($event, point.id)"><circle :cx="point.x" :cy="point.y" r="15" /><text :x="point.x" :y="point.y + 5" text-anchor="middle">{{ point.label }}</text></g>
         </svg>
+        <div v-if="mode === 'one'" class="zoom-inset" @pointerdown.stop @wheel.stop>
+          <strong>Person und Augenhöhe</strong>
+          <PerspektiveBeobachter :distance="6 / centralZoom" :cube-y="centralObjectY" :eye-x="(centralX * width - width / 2) * 6 / (height / (2 * Math.tan(THREE.MathUtils.degToRad(42) / 2)))" :eye-y="(.42 - horizon) * height * 6 / (height / (2 * Math.tan(THREE.MathUtils.degToRad(42) / 2)))" />
+          <dl class="inset-metrics"><div><dt>Augenhöhe</dt><dd>{{ formatNumber(centralMetrics.eyeHeight) }} m</dd></div></dl>
+          <ol class="inset-calculation"><li>Abstand zur Vorderseite: {{ formatNumber(centralMetrics.distance) }} m</li><li>Abstand zur Rückseite: {{ formatNumber(centralMetrics.distance) }} m + 2 m = {{ formatNumber(centralMetrics.distance + 2) }} m</li><li>Verhältnis: {{ formatNumber(centralMetrics.distance) }} ÷ {{ formatNumber(centralMetrics.distance + 2) }} ≈ <strong>{{ formatNumber(centralMetrics.shortening * 100) }} %</strong></li></ol>
+        </div>
+        <div v-if="mode === 'one'" class="depth-inset" aria-label="Perspektivisches Skizzieren im Produktdesign" @pointerdown.stop @wheel.stop>
+          <p>Ja. Im Produktdesign arbeitet man beim freien perspektivischen Skizzieren normalerweise nicht mit einer exakten Messpunktkonstruktion, sondern mit <strong>geschätzten perspektivischen Verkürzungen</strong>.</p>
+          <p>Dabei gelten zwei wesentliche Regeln:</p>
+          <ul><li>Je stärker eine Kante in Blickrichtung verläuft, desto stärker erscheint sie verkürzt.</li><li>Je weiter ein gleich großes Element vom Betrachter entfernt ist, desto kleiner erscheint es.</li></ul>
+          <p>Ein Produktdesigner konstruiert beispielsweise zunächst einen perspektivischen Hüllquader, in den er anschließend den Locher einzeichnet.</p>
+        </div>
       </div>
+      <div v-if="mode === 'one'" class="zoom-controls" role="group" aria-label="Zoom der Zentralperspektive"><Button label="−" outlined size="small" aria-label="Verkleinern" :disabled="centralZoom <= .5" @click="setZoom(centralZoom / 1.2)" /><span>{{ Math.round(centralZoom * 100) }} %</span><Button label="+" outlined size="small" aria-label="Vergrößern" :disabled="centralZoom >= 2.5" @click="setZoom(centralZoom * 1.2)" /><span>Auch mit dem Mausrad über der Darstellung zoomen</span></div>
+      <label v-if="mode === 'one'" class="cube-height-control">Quader nach oben oder unten verschieben <strong>{{ formatNumber(centralObjectY) }} m</strong><input v-model.number="centralObjectY" type="range" min="-4" max="4" step="0.05" /></label>
       <div v-if="mode === 'two'" class="point-controls"><label>F₁ horizontal <span>{{ formatNumber(leftPoint * 100) }} %</span><input type="range" min="-150" max="49" step="1" :value="Math.round(leftPoint * 100)" @input="setHorizontalPoint('left', Number($event.target.value) / 100)" /></label><label>F₂ horizontal <span>{{ formatNumber(rightPoint * 100) }} %</span><input type="range" min="51" max="250" step="1" :value="Math.round(rightPoint * 100)" @input="setHorizontalPoint('right', Number($event.target.value) / 100)" /></label><p>0 % und 100 % markieren den linken und rechten Bildrand. Außerhalb des Bildes kannst du die Fluchtpunkte mit den Reglern verschieben.</p></div>
       <p v-if="problem" class="error" role="alert">{{ problem }}</p>
       <div class="visual-options"><label v-if="mode === 'one' || mode === 'two'"><input v-model="showGuides" type="checkbox" /> Fluchtlinien anzeigen</label><span v-if="mode === 'two'">Würfel ziehen · Fluchtpunkte mit Maus, Finger oder Pfeiltasten verschieben</span><span v-else-if="mode === 'one'">Fluchtpunkt mit Maus, Finger oder Pfeiltasten verschieben</span><span v-else>Würfel mit gleich langen Kanten</span></div>
@@ -233,5 +263,27 @@ onBeforeUnmount(() => { observer?.disconnect(); cube?.geometry.dispose(); cube?.
 </template>
 
 <style scoped>
+.zoom-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: .9rem; }
+.cube-height-control { display: grid; gap: 6px; margin-top: 14px; font-size: .9rem; }
+.cube-height-control input { width: min(100%, 400px); accent-color: var(--school-primary); }
+.inset-metrics { margin: 4px 0 0; text-align: left; }
+.inset-metrics div { display: flex; justify-content: space-between; gap: 8px; }
+.inset-metrics dd { margin: 0; font-weight: 600; }
+.inset-calculation { margin: 6px 0 0; padding-left: 18px; text-align: left; line-height: 1.4; }
+.inset-calculation li { margin: 4px 0; }
+.depth-inset { position: absolute; right: 10px; bottom: 10px; width: min(440px, calc(100% - 20px)); box-sizing: border-box; padding: 12px; border: 1px solid var(--school-border); border-radius: 6px; background: rgba(255,255,255,.96); font-size: 12px; user-select: text; touch-action: auto; }
+.depth-inset strong, .depth-inset small { display: block; }
+.depth-inset p { margin: 0 0 8px; line-height: 1.4; }
+.depth-inset p:last-child { margin-bottom: 0; }
+.depth-inset ul { margin: 0 0 8px; padding-left: 18px; line-height: 1.4; }
+.scene.scene-with-insets { min-height: 760px; }
+.horizon-handle { stroke: transparent; stroke-width: 24; pointer-events: stroke; cursor: ns-resize; touch-action: none; }
+.construction-point { pointer-events: none; }
+.construction-point circle { fill: #e3791c; stroke: white; stroke-width: 2; }
+.construction-point text { fill: #253d48; font: bold 16px Arial, sans-serif; paint-order: stroke; stroke: white; stroke-width: 3px; stroke-linejoin: round; }
+.zoom-inset { position: absolute; top: 10px; right: 10px; width: 200px; padding: 8px; border: 1px solid var(--school-border); border-radius: 6px; background: rgba(255,255,255,.94); font-size: 12px; text-align: center; user-select: text; touch-action: auto; }
+.zoom-inset strong, .zoom-inset span { display: block; }
+.zoom-inset svg { display: block; width: 100%; height: 100px; }
+.zoom-inset svg text { fill: #526166; font: 11px Arial, sans-serif; }
 .page { min-height: 100vh; padding: 32px; box-sizing: border-box; background: var(--school-background); color: var(--school-text); font-family: 'Jost', sans-serif; } .shell { max-width: 1400px; margin: auto; } .back { color: var(--school-primary); text-decoration: none; } .back:hover { text-decoration: underline; } header { margin: 28px 0; } h1 { margin: 6px 0; font-size: clamp(2rem, 4vw, 3rem); font-weight: 500; } header p:not(.eyebrow), .visual-heading p { opacity: .75; line-height: 1.5; } .eyebrow { color: var(--school-primary); font-weight: 600; letter-spacing: .1em; font-size: .75rem; margin: 0; } .controls { display: grid; gap: 10px; margin-bottom: 20px; } .controls label { font-weight: 600; } .controls :deep(.p-selectbutton) { display: flex; flex-wrap: wrap; } .layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; } .visual-panel,.explanation { padding: 20px; background: var(--school-surface); border: 1px solid var(--school-border); border-radius: var(--school-panel-radius); } .visual-heading { display: flex; justify-content: space-between; align-items: start; gap: 15px; } h2 { font-size: 1.2rem; font-weight: 500; margin: 0; } .visual-heading p { margin: 5px 0 16px; } .scene { height: clamp(380px, 53vw, 570px); position: relative; overflow: hidden; border: 1px solid var(--school-border); background: #f5f7f6; touch-action: none; } .canvas-host,.canvas-host :deep(canvas),.overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .canvas-host.movable { cursor: grab; touch-action: none; } .canvas-host.movable:active { cursor: grabbing; } .overlay { pointer-events: none; } .horizon { stroke: #7e8a94; stroke-width: 1.5; stroke-dasharray: 7 5; } .horizon-label { font: 13px 'Jost', sans-serif; fill: #66737e; } .guide { stroke: var(--school-primary); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .75; } .point { pointer-events: all; cursor: grab; touch-action: none; } .point:active { cursor: grabbing; } .point circle { fill: var(--school-primary); stroke: white; stroke-width: 3; } .point text { fill: white; font: 600 13px 'Jost', sans-serif; pointer-events: none; } .point:focus-visible circle { stroke: #273a50; stroke-width: 4; } .visual-options { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 14px; font-size: .9rem; color: #64756d; } .visual-options label { display: flex; align-items: center; gap: 8px; color: var(--school-text); } .visual-options input { accent-color: var(--school-primary); } .explanation { line-height: 1.55; } .explanation h2 { margin-top: 8px; } .measurement { border-top: 1px solid var(--school-border); margin-top: 20px; padding-top: 16px; } .measurement h3 { font-size: 1rem; font-weight: 500; } .measurement label { display: block; margin: 22px 0 14px; } .axis-row { display: grid; grid-template-columns: 18px 1fr 40px; gap: 9px; align-items: center; margin: 12px 0; font-size: .9rem; } .track { height: 8px; background: var(--school-background); border-radius: 8px; } .track span { display: block; height: 100%; border-radius: inherit; background: var(--school-primary); } .insight dl { margin: 0; } .insight dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--school-border); font-size: .88rem; } .insight dt { opacity: .8; } .insight dd { margin: 0; text-align: right; font-weight: 500; white-space: nowrap; } .distance-presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; } .point-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; padding: 16px 0 4px; } .point-controls label { display: grid; gap: 6px; font-size: .9rem; } .point-controls label span { font-weight: 600; } .point-controls input { width: 100%; accent-color: var(--school-primary); } .point-controls p { grid-column: 1 / -1; margin: 0; font-size: .8rem; opacity: .7; } .insight table { width: 100%; border-collapse: collapse; font-size: .82rem; } .insight th,.insight td { padding: 8px 4px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--school-border); } .small { font-size: .8rem; opacity: .7; } .error { color: #b42318; } @media(max-width: 850px) { .page { padding: 20px 16px; } .layout { grid-template-columns: 1fr; } .scene { height: 420px; } } @media(max-width: 480px) { .scene { height: 340px; } .visual-panel,.explanation { padding: 14px; } }
 </style>
