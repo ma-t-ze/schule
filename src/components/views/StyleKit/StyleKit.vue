@@ -1,14 +1,13 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Panel from 'primevue/panel'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import SelectButton from 'primevue/selectbutton'
-import { applyStyleKit, STYLE_KIT_KEY } from '../../../styles/styleKit'
+import { applyStyleKit, loadStyleKit, projectStyle } from '../../../styles/styleKit'
 
-const storageKey = STYLE_KIT_KEY
 const defaults = () => ({
   colors: [
     { id: 'primary', name: 'Primär', value: '#187b5b', purpose: 'Wichtige Aktionen und Links' },
@@ -20,26 +19,24 @@ const defaults = () => ({
   ],
   radius: '8', panelRadius: '4', buttonSize: 'normal'
 })
-function restore() {
+const isLocal = import.meta.env.DEV
+const kit = reactive(JSON.parse(JSON.stringify(projectStyle)))
+const storageError = ref('')
+const savedStatus = ref('')
+const saving = ref(false)
+watch(kit, () => { applyStyleKit(kit); savedStatus.value = '' }, { deep: true })
+onBeforeUnmount(loadStyleKit)
+async function saveProjectStyle() {
+  if (!import.meta.env.DEV || saving.value) return
+  saving.value = true; storageError.value = ''; savedStatus.value = ''
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey) || 'null')
-    if (!data || !Array.isArray(data.colors)) return defaults()
-    const base = defaults()
-    const required = base.colors.map(item => {
-      const found = data.colors.find(color => color.id === item.id)
-      return { ...item, value: /^#[0-9a-f]{6}$/i.test(found?.value) ? found.value : item.value }
-    })
-    const extra = data.colors.filter(item => typeof item.id === 'string' && item.id.startsWith('custom-') && typeof item.name === 'string' && /^#[0-9a-f]{6}$/i.test(item.value)).map(item => ({ id: item.id, name: item.name.slice(0, 60), value: item.value, purpose: typeof item.purpose === 'string' ? item.purpose.slice(0, 100) : '' }))
-    return { colors: [...required, ...extra], radius: ['4', '8', '16', '999'].includes(data.radius) ? data.radius : base.radius, panelRadius: ['0', '4', '6', '8', '12'].includes(data.panelRadius) ? data.panelRadius : base.panelRadius, buttonSize: ['small', 'normal', 'large'].includes(data.buttonSize) ? data.buttonSize : base.buttonSize }
-  } catch { return defaults() }
+    const response = await fetch('/__local-style-kit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(kit) })
+    const data = await response.json()
+    if (!response.ok) throw new Error(data.error || 'Das Style-Kit konnte nicht gespeichert werden.')
+    savedStatus.value = 'Im Projekt gespeichert. Beim nächsten Build und Upload wird dieses Design übernommen.'
+  } catch (error) { storageError.value = error.message || 'Die Projektdatei konnte nicht gespeichert werden.' }
+  finally { saving.value = false }
 }
-const kit = reactive(restore())
-const storageError = ref(false)
-watch(kit, () => {
-  applyStyleKit(kit)
-  try { localStorage.setItem(storageKey, JSON.stringify(kit)); storageError.value = false }
-  catch { storageError.value = true }
-}, { deep: true })
 const radiusOptions = [{ label: 'Dezent', value: '4' }, { label: 'Mittel', value: '8' }, { label: 'Rund', value: '16' }, { label: 'Pille', value: '999' }]
 const panelRadiusOptions = [{ label: 'Eckig', value: '0' }, { label: 'Dezent', value: '4' }, { label: 'Mittel', value: '6' }, { label: 'Rund', value: '8' }, { label: 'Weich', value: '12' }]
 const sizeOptions = [{ label: 'Klein', value: 'small' }, { label: 'Normal', value: 'normal' }, { label: 'Groß', value: 'large' }]
@@ -54,8 +51,8 @@ function reset() { Object.assign(kit, defaults()) }
   <main class="style-page"><div class="shell">
     <RouterLink to="/" class="back">← Zur Startseite</RouterLink>
     <header><div><p class="eyebrow">DESIGNVORLAGE</p><h1>Style-Kit</h1><p>Lege Farben und Button-Stil für dein Design fest und sieh dir die Kombination direkt an.</p></div><Button label="Vorschlag zurücksetzen" severity="secondary" outlined @click="reset" /></header>
-    <Message severity="info" :closable="false">Deine Einstellungen werden in diesem Browser gespeichert. Die Grundfarben und der Button-Stil werden in Schule angewendet. Individuell gestaltete Inhalte können davon abweichen.</Message>
-    <Message v-if="storageError" severity="warn" :closable="false">Das Style-Kit konnte nicht gespeichert werden.</Message>
+    <Message severity="info" :closable="false">Das Design wird im Projekt gespeichert und beim nächsten Build und Upload auf STRATO übernommen. Die Vorschau zeigt Änderungen sofort.</Message><div class="save-style"><Button v-if="isLocal" label="Design im Projekt speichern" :loading="saving" @click="saveProjectStyle" /><span v-else>Änderungen können auf localhost im Projekt gespeichert werden.</span><span v-if="savedStatus" role="status">{{ savedStatus }}</span></div>
+    <Message v-if="storageError" severity="warn" :closable="false">{{ storageError }}</Message>
     <div class="layout"><div class="settings">
       <Card><template #title>Farbpalette</template><template #subtitle>Ein ruhiger Grünton mit hellen Flächen als Ausgangspunkt.</template><template #content>
         <div class="palette"><div v-for="color in kit.colors" :key="color.id" class="color-row"><label class="color-swatch" :style="{ background: color.value }" :aria-label="`Farbe ${color.name} auswählen`"><input v-model="color.value" type="color" :aria-label="`Farbe ${color.name}`" /></label><div class="color-description"><InputText v-if="color.id.startsWith('custom-')" v-model="color.name" aria-label="Name der zusätzlichen Farbe" maxlength="60" /><strong v-else>{{ color.name }}</strong><small v-if="!color.id.startsWith('custom-')">{{ color.purpose }}</small><InputText v-else v-model="color.purpose" aria-label="Verwendung der zusätzlichen Farbe" placeholder="Verwendung (optional)" maxlength="100" /></div><code>{{ color.value.toUpperCase() }}</code><Button v-if="color.id.startsWith('custom-')" label="×" text severity="secondary" :aria-label="`${color.name} entfernen`" @click="kit.colors = kit.colors.filter(item => item.id !== color.id)" /></div></div>
@@ -75,6 +72,7 @@ function reset() { Object.assign(kit, defaults()) }
 </template>
 
 <style scoped>
+.save-style { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
 .style-page { min-height: 100vh; padding: 32px; background: #f5f7f6; color: #202d32; font-family: 'Jost', sans-serif; } .shell { max-width: 1400px; margin: auto; } .back { color: #315c54; text-underline-offset: 3px; } header { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin: 30px 0 24px; } h1 { margin: 4px 0; font-size: clamp(2rem, 3vw, 3rem); } header p:not(.eyebrow) { color: #63736b; margin: 8px 0 0; } .eyebrow,.live-label { font-size: .72rem; letter-spacing: .1em; font-weight: 700; color: #558170; margin: 0; } .layout { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(320px, 1fr); gap: 20px; margin-top: 20px; align-items: start; } .settings { display: grid; gap: 16px; } .kit-sidebar { padding: 4px 8px; background: var(--school-surface); border: 1px solid var(--school-border); border-radius: var(--school-panel-radius); }
 .kit-sidebar :deep(.p-panel) { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
 .kit-sidebar > :deep(.p-panel:not(:first-child)) { border-top: 1px solid var(--school-border); }

@@ -21,6 +21,16 @@ const props = defineProps({ text: { type: String, default: '' }, expanded: Boole
 const emit = defineEmits(['update:text', 'update:entryIds', 'update:entryGuidance', 'adjust-entry', 'update:taskGuidance', 'adjust-task', 'update:classIds', 'update:arrangement', 'update:outputDocumentIds', 'create-document'])
 const map = computed(() => parseStoryMapping(props.text))
 const grid = computed(() => storyMappingGrid(map.value))
+const exportBusy = ref(false)
+const exportError = ref('')
+async function exportPdf() {
+  if (!map.value || exportBusy.value) return
+  exportBusy.value = true; exportError.value = ''
+  try { const { exportLessonStoryMapping } = await import('./exportLessonStoryMapping.js'); await exportLessonStoryMapping(map.value) }
+  catch (error) { exportError.value = error.message || 'Das Storymapping konnte nicht exportiert werden.' }
+  finally { exportBusy.value = false }
+}
+defineExpose({ exportPdf })
 const boardElement = ref(null)
 const taskHeaderHeight = ref(0)
 let headerObserver
@@ -182,6 +192,7 @@ function dropCard(target) {
   <section v-if="map" class="story-mapping" aria-label="Unterricht als Storymapping">
     <header class="story-header"><div class="story-title-area"><div class="story-title-row"><h3><StoryText :text="map.title" /></h3><div class="class-selection"><Panel :header="classes.filter(item => selectedClasses.includes(item.id)).map(item => item.label).join(', ') || 'Klasse'" toggleable collapsed><div v-for="item in classes" :key="item.id" class="entry-option"><Checkbox v-model="selectedClasses" :input-id="`story-class-${item.id}`" :value="item.id" :disabled="readonly" /><label :for="`story-class-${item.id}`">{{ item.label }}</label></div></Panel></div></div><p v-for="(line, index) in map.summary" :key="index"><StoryText :text="line" /></p></div><div class="board-actions"><Button v-if="!readonly" label="Titel bearbeiten" text size="small" @click="editTitle" /></div></header>
     <div class="legend"><span class="legend-activity">Aktivität · Unterrichtsphase</span><span class="legend-task">Task · Aufgabe</span><span class="legend-subtask">Subtask · Handlungsschritt</span></div>
+    <p v-if="exportError" class="editor-error" role="alert">{{ exportError }}</p>
     <div class="duration-actions"><Button :label="durationMinutes ? `Unterrichtsdauer · ${durationMinutes} Min.` : 'Unterrichtsdauer'" outlined size="small" aria-haspopup="dialog" :disabled="readonly" @click="durationDialog = true" /><Button label="Auf Storymapping anwenden" size="small" :disabled="readonly || !durationMinutes" @click="applyDuration" /></div>
     <p v-if="durationError" class="editor-error" role="alert">{{ durationError }}</p>
     <Dialog v-model:visible="durationDialog" header="Unterrichtsdauer" modal dismissable-mask :style="{ width: 'min(460px, calc(100vw - 32px))' }"><fieldset class="duration-choices"><legend>Dauer in Minuten</legend><div v-for="minutes in [45, 90, 135, 180]" :key="minutes" class="duration-choice"><RadioButton v-model="durationMinutes" :input-id="`story-duration-${minutes}`" name="story-duration" :value="minutes" /><label :for="`story-duration-${minutes}`">{{ minutes }} Minuten</label></div></fieldset><template #footer><Button label="Fertig" @click="durationDialog = false" /></template></Dialog>

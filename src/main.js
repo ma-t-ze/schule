@@ -6,10 +6,10 @@ import App from './App.vue'
 import store from './store'
 import { checkSiteSession } from './services/siteAuth'
 import { installNewTabLinks } from './navigation/newTabLinks'
-import { loadStyleKit, STYLE_KIT_KEY } from './styles/styleKit'
+import { loadStyleKit, migrateLegacyStyleKit } from './styles/styleKit'
 
 loadStyleKit()
-window.addEventListener('storage', event => { if (event.key === STYLE_KIT_KEY || event.key === null) loadStyleKit() })
+migrateLegacyStyleKit()
 
 const app = createApp(App)
 app.use(PrimeVue, {

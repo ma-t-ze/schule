@@ -102,6 +102,7 @@ const error = ref('')
 const storageError = ref('')
 const service = ref('checking')
 const centerHeading = ref(null)
+const storyBoard = ref(null)
 let pollTimer
 let disposed = false
 let ready = false
@@ -577,9 +578,9 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
         <Message v-if="promptStale" severity="warn" :closable="false">Die Vorgaben haben sich geändert. Aktualisiere den Prompt oder behalte den manuellen Prompt.</Message>
         <div class="actions"><Button v-if="promptOverride !== null" label="Aus Eingaben aktualisieren" size="small" outlined @click="refreshPrompt" /><Button v-if="promptStale" label="Manuellen Prompt beibehalten" size="small" outlined @click="promptStale = false" /></div>
       </Dialog>
-      <section class="mapping-section" aria-labelledby="proposal-heading"><div class="column-heading"><p class="eyebrow">STUNDENENTWURF</p><h2 id="proposal-heading" ref="centerHeading" tabindex="-1">Aktuelles Storymapping</h2></div>
+      <section class="mapping-section" aria-labelledby="proposal-heading"><div class="column-heading"><p class="eyebrow">STUNDENENTWURF</p><div class="mapping-heading-row"><h2 id="proposal-heading" ref="centerHeading" tabindex="-1">Aktuelles Storymapping</h2><Button label="Als PDF herunterladen" outlined size="small" @click="storyBoard?.exportPdf()" /></div></div>
         <p v-if="!lessonDraft" class="help">Das Grundgerüst ist noch unausgefüllt. Ergänze passende Handlungsschritte oder erstelle einen Vorschlag.</p>
-          <StoryMappingBoard :key="boardVersion" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" v-model:output-document-ids="selectedOutputDocumentIds" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" @create-document="createOutputDocument" />
+          <StoryMappingBoard :key="boardVersion" ref="storyBoard" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" v-model:output-document-ids="selectedOutputDocumentIds" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" @create-document="createOutputDocument" />
           <GeneratedDocuments :documents="generatedDocuments" :current-source="lessonDraft" @delete="generatedDocuments = generatedDocuments.filter(item => item.id !== $event)" />
           <Panel header="Vergangene Unterrichtsentwürfe" toggleable collapsed class="history-panel">
             <p v-if="!draftHistory.length" class="help">Keine gespeicherten Unterrichtsentwürfe vorhanden.</p>
@@ -688,6 +689,8 @@ p { line-height: 1.6; }
 .inactive-design { opacity: .48; }
 .builder-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .mapping-section { margin-top: 36px; }
+.mapping-heading-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.mapping-heading-row h2 { margin: 0; }
 .review-details { margin-top: 24px; }
 .review-details summary { cursor: pointer; font-weight: 500; }
 .column { min-width: 0; }

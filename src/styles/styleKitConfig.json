@@ -1,0 +1,44 @@
+{
+  "colors": [
+    {
+      "id": "primary",
+      "name": "Primär",
+      "value": "#441daf",
+      "purpose": "Wichtige Aktionen und Links"
+    },
+    {
+      "id": "accent",
+      "name": "Akzent",
+      "value": "#0d8ede",
+      "purpose": "Hervorhebungen und Kategorien"
+    },
+    {
+      "id": "background",
+      "name": "Hintergrund",
+      "value": "#f4f7f5",
+      "purpose": "Flächen im Seitenhintergrund"
+    },
+    {
+      "id": "surface",
+      "name": "Oberfläche",
+      "value": "#ffffff",
+      "purpose": "Karten und Formulare"
+    },
+    {
+      "id": "text",
+      "name": "Text",
+      "value": "#262626",
+      "purpose": "Überschriften und Fließtext"
+    },
+    {
+      "id": "border",
+      "name": "Rahmen",
+      "value": "#dedede",
+      "purpose": "Trennlinien und Eingabefelder"
+    }
+  ],
+  "radius": "4",
+  "panelRadius": "4",
+  "buttonSize": "normal",
+  "legacyMigrationPending": false
+}
