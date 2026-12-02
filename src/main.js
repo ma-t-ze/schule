@@ -500,6 +500,20 @@ const routes = [
     meta: { requiresAuth: false }
   },
   {
+    path: '/medientechnik/figma/weihnachtsbuch/:step([1-8])?',
+    name: 'medientechnik-figma-weihnachtsbuch',
+    component: () => import('./components/views/Medientechnik/FigmaWeihnachtsbuch.vue'),
+    props: route => ({ step: Number(route.params.step || 1) }),
+    meta: { requiresAuth: false }
+  },
+  {
+    path: '/medientechnik/figma/plakatausstellung/:step([1-8])?',
+    name: 'medientechnik-figma-plakatausstellung',
+    component: () => import('./components/views/Medientechnik/FigmaPlakatausstellung.vue'),
+    props: route => ({ step: Number(route.params.step || 1) }),
+    meta: { requiresAuth: false }
+  },
+  {
     path: '/medientechnik/figma/lerninhalte',
     name: 'medientechnik-figma-lerninhalte',
     component: () => import('./components/views/Medientechnik/FigmaPage.vue'),

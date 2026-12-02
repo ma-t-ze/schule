@@ -24,6 +24,7 @@ const lessons = [
     <nav class="breadcrumbs" aria-label="Seitennavigation"><RouterLink to="/">Schule</RouterLink><span aria-hidden="true">/</span><RouterLink to="/medientechnik">3BKGD1_1_MET</RouterLink><template v-if="level === 'lessons'"><span aria-hidden="true">/</span><RouterLink to="/medientechnik/figma">Figma</RouterLink></template></nav>
     <header><p class="eyebrow">MEDIENTECHNIK</p><h1>{{ level === 'overview' ? 'Figma' : 'Übersicht Lerninhalte' }}</h1></header>
     <div v-if="level === 'overview'" class="topic-list">
+      <RouterLink class="topic-link" to="/medientechnik/figma/weihnachtsbuch"><span>Animiertes Mix-and-Match-Weihnachtsbuch<small>Weihnachtskreaturen aus drei Teilen gestalten und zufällig kombinieren.</small></span><span aria-hidden="true">→</span></RouterLink>
       <RouterLink class="topic-link" to="/medientechnik/figma/lerninhalte"><span>Übersicht Lerninhalte<small>Figma für Anfängerinnen und Anfänger in 15 Schritten.</small></span><span aria-hidden="true">→</span></RouterLink>
       <RouterLink class="topic-link" to="/medientechnik/figma/tutorial/1"><span>1. Figma kennenlernen und anmelden<small>Figma einordnen und sich mit der Schul-E-Mail-Adresse anmelden.</small></span><span aria-hidden="true">→</span></RouterLink>
       <RouterLink class="topic-link" to="/medientechnik/figma/tutorial/2"><span>2. Designdatei, Oberfläche und Navigation<small>Teams und Ordner kennenlernen und eine Designdatei anlegen.</small></span><span aria-hidden="true">→</span></RouterLink>

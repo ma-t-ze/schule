@@ -1,0 +1,72 @@
+<script setup>
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import WeihnachtskreaturTeil from './WeihnachtskreaturTeil.vue'
+const poster = ref(null)
+const puppetDelay = `-${(document.timeline.currentTime || 0) % 3600}ms`
+const library = ref({ kopf: [], koerper: [], beine: [] })
+const picks = ref({ kopf: 0, koerper: 0, beine: 0 })
+const automatic = ref(true)
+const movements = ref({ kopf: 'wackeln', koerper: 'pulsieren', beine: 'schweben' })
+const labels = { kopf: 'Kopf', koerper: 'Körper', beine: 'Beine' }
+const pieces = computed(() => Object.keys(labels).map(key => {
+  const uploaded = library.value[key]
+  return { key, label: labels[key], uploaded: uploaded.length > 0, url: uploaded[picks.value[key] % Math.max(uploaded.length, 1)]?.url || '', animated: uploaded[picks.value[key] % Math.max(uploaded.length, 1)]?.animated || false, position: picks.value[key] }
+}))
+let timer
+let reducedMotion = false
+function randomize() {
+  const next = {}
+  for (const key of Object.keys(labels)) {
+    const count = library.value[key].length || 3
+    next[key] = count > 1 ? (picks.value[key] + 1 + Math.floor(Math.random() * (count - 1))) % count : 0
+  }
+  picks.value = next
+}
+function addFiles(key, event) {
+  const files = [...event.target.files].filter(file => ['image/png', 'image/webp', 'image/gif'].includes(file.type))
+  library.value[key] = [...library.value[key], ...files.map(file => ({ name: file.name, url: URL.createObjectURL(file), animated: file.type === 'image/gif' }))]
+  if (files.length) picks.value = { ...picks.value, [key]: 0 }
+  event.target.value = ''
+}
+function resetFiles() {
+  for (const list of Object.values(library.value)) for (const item of list) URL.revokeObjectURL(item.url)
+  library.value = { kopf: [], koerper: [], beine: [] }
+  picks.value = { kopf: 0, koerper: 0, beine: 0 }
+}
+async function fullscreen() {
+  if (document.fullscreenElement === poster.value) await document.exitFullscreen()
+  else if (poster.value?.requestFullscreen) await poster.value.requestFullscreen()
+}
+onMounted(() => { reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; if (reducedMotion) automatic.value = false; timer = setInterval(() => { if (automatic.value) randomize() }, 6000) })
+onBeforeUnmount(() => { clearInterval(timer); resetFiles() })
+</script>
+<template>
+  <div class="example">
+    <div ref="poster" class="poster" aria-label="Beispiel für das animierte Mix-and-Match-Weihnachtsbuch">
+      <div class="poster-inner"><h2>Frohe<br><span>Weihnachten!</span></h2>
+        <div class="creature" role="img" :aria-label="`Gemischte Weihnachtskreatur aus Kopf, Körper und Beinen`">
+          <div v-for="piece in pieces" :key="piece.key" class="piece" :class="piece.key">
+            <Transition :name="piece.key === 'koerper' ? 'slide-right' : 'slide-left'">
+              <div :key="`${piece.uploaded ? piece.url : 'svg'}-${piece.position}`" class="piece-layer">
+                <div v-if="piece.uploaded" class="piece-art" :class="piece.animated ? null : `move-${movements[piece.key]}`" :style="{ backgroundImage: `url('${piece.url}')` }"></div>
+                <WeihnachtskreaturTeil v-else :part="piece.key" :character="piece.position" />
+              </div>
+            </Transition>
+          </div>
+          <div class="puppet-cord" :style="{ '--puppet-delay': puppetDelay }" aria-hidden="true"><span class="cord-line"></span><span class="cord-pull"><span class="cord-end"></span></span></div>
+        </div>
+        <div class="poster-bottom"><span>Weihnachtliche Grüße vom<br><b>BERUFSKOLLEG GRAFIKDESIGN</b><br>ANIMATIONSKLASSE · 2026/27</span></div>
+      </div>
+    </div>
+    <div class="controls"><button type="button" @click="randomize">Neue Kreatur würfeln</button><button type="button" :aria-pressed="automatic" @click="automatic = !automatic">{{ automatic ? 'Wechsel pausieren' : 'Automatischen Wechsel starten' }}</button><button type="button" @click="fullscreen">Vollbild für Präsentation</button></div>
+    <p class="caption">Die drei Vorlagenfiguren sind aus SVG-Formen aufgebaut: Das Krokodil rollt die Augen und winkt, der Affe blinzelt. Kopf, Körper und Beine werden unabhängig kombiniert.</p>
+    <details class="upload"><summary>Eigene Kreaturteile für die Präsentation hinzufügen</summary><p>Füge pro Bereich animierte GIF-Dateien oder transparente PNG- beziehungsweise WebP-Dateien hinzu. Die Dateien bleiben nur geöffnet, solange du auf dieser Tutorialseite bleibst. Pro Bereich kannst du mehrere Varianten auswählen; fehlen eigene Dateien, verwendet das Beispiel die Vorlagenfiguren.</p>
+      <div v-for="(label, key) in labels" :key="key" class="upload-row"><label class="upload-file">{{ label }} hinzufügen<input type="file" accept="image/png,image/webp,image/gif" multiple @change="addFiles(key, $event)" /></label><span>{{ library[key].length }} eigene Dateien</span><label>Bewegung <select v-model="movements[key]"><option value="wackeln">Wackeln</option><option value="schweben">Schweben</option><option value="pulsieren">Pulsieren</option><option value="still">Keine</option></select></label></div>
+      <button type="button" @click="resetFiles">Eigene Dateien entfernen</button><p class="caption">Animierte GIFs behalten ihre eigene Bewegung. Die gewählte Bewegung wird nur auf statische PNG- und WebP-Dateien angewendet.</p>
+    </details>
+  </div>
+</template>
+<style scoped>
+.example { margin: 36px auto; max-width: 560px; }.poster { width: min(100%, 430px); aspect-ratio: 9/16; margin: auto; overflow: hidden; background: #152b43; color: #f8f1e7; container-type: inline-size; }.poster:fullscreen { width: auto; height: 100vh; max-width: 100vw; aspect-ratio: 9/16; margin: auto; }.poster-inner { height: 100%; box-sizing: border-box; padding: 8%; display: flex; flex-direction: column; }.eyebrow { font-size: clamp(8px,2.4cqw,11px); letter-spacing: .12em; font-weight: 700; margin: 0 0 5%; color: #b92432; }.poster h2 { text-align: left; color: #f8f1e7; font: 800 clamp(38px, 13cqw, 62px)/.93 'Jost', sans-serif; letter-spacing: -.05em; margin: 0; }.poster h2 span { color: inherit; }.subtitle { font-size: clamp(11px,3.4cqw,15px); margin: 5% 0 7%; line-height: 1.3; }.creature { position: relative; width: 130%; align-self: center; margin: auto 0; aspect-ratio: 720 / 640.2; flex: 0 0 auto; background: transparent; display: grid; grid-template-rows: 265.2fr 180fr 195fr; overflow: visible; }.piece { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: transparent; }.puppet-cord { position: absolute; z-index: 0; width: 16px; height: 75px; top: auto; bottom: -30px; left: 50%; transform: translateX(-50%); pointer-events: none; }.cord-line { position: absolute; left: 7px; top: 0; width: 2px; height: 52px; background: #f8f1e7; }.cord-pull { position: absolute; left: 0; top: 23px; width: 16px; height: 46px; animation: pull-cord 1.8s cubic-bezier(.45,0,.55,1) infinite alternate; animation-delay: var(--puppet-delay, 0s); }.cord-pull::before { content: ""; position: absolute; left: 7px; top: 0; width: 2px; height: 38px; background: #f8f1e7; }.cord-end { position: absolute; left: 3px; bottom: 0; width: 10px; height: 10px; border-radius: 50%; background: #e5bd60; }.piece { z-index: 1; }.koerper::before, .beine::before { content: ""; position: absolute; z-index: 3; top: 0; left: 8%; right: 8%; height: 1.5px; background: #fff; pointer-events: none; }.beine { overflow: visible; }.piece-layer { position: absolute; inset: 0; }.slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active { transition: transform .75s cubic-bezier(.65, 0, .35, 1); }.slide-left-enter-from, .slide-right-leave-to { transform: translateX(100%); }.slide-left-leave-to, .slide-right-enter-from { transform: translateX(-100%); }.piece-art { position: absolute; inset: 0; background-repeat: no-repeat; background-size: contain; background-position: center; transform-origin: center; }.move-wackeln { animation: wiggle 2.8s ease-in-out infinite; }.move-schweben { animation: float 2.8s ease-in-out infinite; }.move-pulsieren { animation: pulse 2.8s ease-in-out infinite; }.poster-bottom { margin-top: auto; display: flex; align-items: end; justify-content: space-between; gap: 8px;  font-size: clamp(8px,2.4cqw,11px); line-height: 1.35; font-weight: 400; }.poster-bottom b { font-weight: 800; }.poster-bottom strong small { display: block; font-size: .45em; letter-spacing: .08em; } .poster-bottom strong { color: #c62837; font-size: clamp(18px,5cqw,25px); white-space: nowrap; }.controls { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }.controls button,.upload button,.upload-file { border: 1px solid #b6c8b7; border-radius: 6px; background: white; color: #20553a; padding: 9px 12px; font: inherit; cursor: pointer; }.caption { font-size: 14px; color: #526166; }.upload { margin-top: 20px; border: 1px solid #d5e0d5; border-radius: 8px; padding: 14px; }.upload summary { cursor: pointer; font-weight: 600; }.upload-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0; }.upload-row span { font-size: 13px; }.upload-row select { padding: 6px; font: inherit; }.upload-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }.upload-file:focus-within { outline: 2px solid #20553a; }.upload p { line-height: 1.5; }.piece-art { transition: background-position .2s ease; }
+@keyframes pull-cord { from { transform: translateY(0); } to { transform: translateY(20px); } } @keyframes wiggle { 0%,100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } } @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } } @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.035); } } @media (prefers-reduced-motion: reduce) { .cord-pull { animation: none; } .piece-art { animation: none; transition: none; } .slide-left-enter-active, .slide-left-leave-active, .slide-right-enter-active, .slide-right-leave-active { transition: none; } }
+</style>
