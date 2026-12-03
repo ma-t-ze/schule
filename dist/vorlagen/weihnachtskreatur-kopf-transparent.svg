@@ -1,0 +1,73 @@
+<svg width="720" height="265" viewBox="0 0 720 265" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+@keyframes kf_Vector_transform_0 {
+  0% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(318.7px) translateY(8px) translate(41.65px, 38.675px) rotate(0rad) translate(-41.65px, -38.675px);
+  }
+  100% {
+    transform: translateX(318.7px) translateY(8px) translate(41.65px, 38.675px) rotate(-6.283rad) translate(-41.65px, -38.675px);
+  }
+}
+#Vector {
+  transform-origin: 0 0;
+  animation: kf_Vector_transform_0 2s linear infinite;
+}
+@keyframes kf_Vector_9_transform_0 {
+  0% {
+    transform: translateX(339.1px) translateY(173.75px) translateX(0px) translateY(0px);
+  }
+  49.96% {
+    transform: translateX(339.1px) translateY(173.75px) translateX(0px) translateY(-10px);
+  }
+  100% {
+    transform: translateX(339.1px) translateY(173.75px) translateX(0px) translateY(0px);
+  }
+}
+#Vector_9 {
+  transform-origin: 0 0;
+  animation: kf_Vector_9_transform_0 2s linear infinite;
+}
+@keyframes kf_Vector_10_transform_0 {
+  0% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(331px) translateY(221.65px) translateX(0px) translateY(7.637px) translate(28.9px, 15.3px) scaleX(1) scaleY(1) translate(-28.9px, -15.3px);
+  }
+  48.26% {
+    transform: translateX(331px) translateY(221.65px) translateX(0px) translateY(7.637px) translate(28.9px, 15.3px) scaleX(1) scaleY(1.965) translate(-28.9px, -15.3px);
+  }
+  50% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(331px) translateY(221.65px) translateX(0px) translateY(7.637px) translate(28.9px, 15.3px) scaleX(1) scaleY(2) translate(-28.9px, -15.3px);
+  }
+  100% {
+    transform: translateX(331px) translateY(221.65px) translateX(0px) translateY(7.637px) translate(28.9px, 15.3px) scaleX(1) scaleY(1) translate(-28.9px, -15.3px);
+  }
+}
+#Vector_10 {
+  transform-origin: 0 0;
+  animation: kf_Vector_10_transform_0 2s linear infinite;
+}
+</style>
+<g id="Kopf" clip-path="url(#clip0_8116_907)">
+<path id="Vector" transform="translate(318.7 8)" d="M41.65 0L53.55 27.2L83.3 28.9L61.2 47.6L67.15 77.35L41.65 61.2L16.15 77.35L22.1 47.6L0 28.9L29.75 27.2L41.65 0Z" fill="#E5BD60"/>
+<path id="Vector_2" transform="translate(290.65 70.05)" d="M0 45.9C46.4667 -15.3 92.9333 -15.3 139.4 45.9H0Z" fill="#CD7291"/>
+<path id="Vector_3" transform="translate(198 121.9)" d="M70.55 11.9L0 0L42.5 82.45H73.1M254.15 11.9L324.7 0L282.2 82.45H251.6" fill="#A7B88C"/>
+<path id="Vector_4" transform="translate(267.7 113.4)" d="M0 0H185.3V68.85C185.3 120.983 154.417 148.467 92.65 151.3C30.8833 148.467 0 120.983 0 68.85V0Z" fill="#A7B88C"/>
+<path id="Vector_5" transform="translate(302.55 136.35)" d="M47.6 0H0V17H47.6V0Z" fill="#5B3922"/>
+<path id="Vector_6" transform="translate(370.55 136.35)" d="M47.6 0H0V17H47.6V0Z" fill="#5B3922"/>
+<g id="Group" transform="translate(321.25 160.15)">
+<path id="Vector_7" d="M10.2 20.4C15.8333 20.4 20.4 15.8333 20.4 10.2C20.4 4.5667 15.8333 0 10.2 0C4.5667 0 0 4.5667 0 10.2C0 15.8333 4.5667 20.4 10.2 20.4Z" fill="black"/>
+<path id="Vector_8" transform="translate(57.8)" d="M10.2 20.4C15.8333 20.4 20.4 15.8333 20.4 10.2C20.4 4.5667 15.8333 0 10.2 0C4.5667 0 0 4.5667 0 10.2C0 15.8333 4.5667 20.4 10.2 20.4Z" fill="black"/>
+</g>
+<path id="Vector_9" transform="translate(339.1 173.75)" d="M21.25 42.5C32.9861 42.5 42.5 32.9861 42.5 21.25C42.5 9.51395 32.9861 0 21.25 0C9.51395 0 0 9.51395 0 21.25C0 32.9861 9.51395 42.5 21.25 42.5Z" fill="#B9433F"/>
+<path id="Vector_10" transform="translate(331 221.65)" d="M57.8 0H0V15.3H57.8V0Z" fill="#526B43"/>
+<path id="Vector_11" transform="translate(305.1 201.8)" d="M12.75 0L0 32.3H28.05L12.75 0ZM97.75 0L82.45 32.3H110.5L97.75 0Z" fill="#FFFAF1"/>
+<path id="Vector_12" transform="translate(331.45 234.1)" d="M57.8 0H0V8.5H57.8V0Z" fill="#718F4D"/>
+</g>
+<defs>
+<clipPath id="clip0_8116_907">
+<rect width="720" height="265" fill="white"/>
+</clipPath>
+</defs>
+</svg>

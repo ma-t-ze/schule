@@ -24,12 +24,12 @@ const lessons = [
     <nav class="breadcrumbs" aria-label="Seitennavigation"><RouterLink to="/">Schule</RouterLink><span aria-hidden="true">/</span><RouterLink to="/medientechnik">3BKGD1_1_MET</RouterLink><template v-if="level === 'lessons'"><span aria-hidden="true">/</span><RouterLink to="/medientechnik/figma">Figma</RouterLink></template></nav>
     <header><p class="eyebrow">MEDIENTECHNIK</p><h1>{{ level === 'overview' ? 'Figma' : 'Übersicht Lerninhalte' }}</h1></header>
     <div v-if="level === 'overview'" class="topic-list">
-      <RouterLink class="topic-link" to="/medientechnik/figma/weihnachtsbuch"><span>Animiertes Mix-and-Match-Weihnachtsbuch<small>Weihnachtskreaturen aus drei Teilen gestalten und zufällig kombinieren.</small></span><span aria-hidden="true">→</span></RouterLink>
-      <RouterLink class="topic-link" to="/medientechnik/figma/lerninhalte"><span>Übersicht Lerninhalte<small>Figma für Anfängerinnen und Anfänger in 15 Schritten.</small></span><span aria-hidden="true">→</span></RouterLink>
-      <RouterLink class="topic-link" to="/medientechnik/figma/tutorial/1"><span>1. Figma kennenlernen und anmelden<small>Figma einordnen und sich mit der Schul-E-Mail-Adresse anmelden.</small></span><span aria-hidden="true">→</span></RouterLink>
-      <RouterLink class="topic-link" to="/medientechnik/figma/tutorial/2"><span>2. Designdatei, Oberfläche und Navigation<small>Teams und Ordner kennenlernen und eine Designdatei anlegen.</small></span><span aria-hidden="true">→</span></RouterLink>
-      <RouterLink class="topic-link" to="/medientechnik/figma/tutorial/3"><span>3. Startseite nach Vorlage in Figma gestalten<small>In zwei Doppelstunden eine Smartphone-Startseite in Figma nachbauen.</small></span><span aria-hidden="true">→</span></RouterLink>
-      <RouterLink class="topic-link" to="/medientechnik/figma/tutorial/4"><span>4. Kategorieseite nach Vorlage gestalten<small>Ebenen organisieren und Elemente gleichmäßig ausrichten.</small></span><span aria-hidden="true">→</span></RouterLink>
+      <div class="topic-link"><RouterLink class="topic-card-link" to="/medientechnik/figma/weihnachtsbuch" aria-label="Projektarbeit – Animiertes Mix-and-Match-Plakat öffnen"></RouterLink><span class="topic-card-text">Projektarbeit – Animiertes Mix-and-Match-Plakat<small>Weihnachtskreaturen aus drei Teilen gestalten und zufällig kombinieren.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
+      <div class="topic-link"><RouterLink class="topic-card-link" to="/medientechnik/figma/lerninhalte" aria-label="Übersicht Lerninhalte öffnen"></RouterLink><span class="topic-card-text">Übersicht Lerninhalte<small>Figma für Anfängerinnen und Anfänger in 15 Schritten.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
+      <div class="topic-link"><RouterLink class="topic-card-link" to="/medientechnik/figma/tutorial/1" aria-label="1. Figma kennenlernen und anmelden öffnen"></RouterLink><span class="topic-card-text">1. Figma kennenlernen und anmelden<small>Figma einordnen und sich mit der Schul-E-Mail-Adresse anmelden.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
+      <div class="topic-link"><RouterLink class="topic-card-link" to="/medientechnik/figma/tutorial/2" aria-label="2. Designdatei, Oberfläche und Navigation öffnen"></RouterLink><span class="topic-card-text">2. Designdatei, Oberfläche und Navigation<small>Teams und Ordner kennenlernen und eine Designdatei anlegen.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
+      <div class="topic-link"><RouterLink class="topic-card-link" to="/medientechnik/figma/tutorial/3" aria-label="3. Startseite nach Vorlage in Figma gestalten öffnen"></RouterLink><span class="topic-card-text">3. Startseite nach Vorlage in Figma gestalten<small>In zwei Doppelstunden eine Smartphone-Startseite in Figma nachbauen.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
+      <div class="topic-link"><RouterLink class="topic-card-link" to="/medientechnik/figma/tutorial/4" aria-label="4. Kategorieseite nach Vorlage gestalten öffnen"></RouterLink><span class="topic-card-text">4. Kategorieseite nach Vorlage gestalten<small>Ebenen organisieren und Elemente gleichmäßig ausrichten.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
     </div>
     <section v-else aria-labelledby="learning-title">
       <h2 id="learning-title">Lernreihenfolge für Figma</h2>
@@ -44,7 +44,12 @@ const lessons = [
 <style scoped>
 @import './mediaPage.css';
 .media-page { background: #fff7f6; }
+.media-page, .media-page :deep(*) { -webkit-user-select: text; user-select: text; }
 .eyebrow { color: #82413f; }
+.topic-link { position: relative; }
+.topic-card-link { position: absolute; inset: 0; border-radius: inherit; }
+.topic-card-text { position: relative; -webkit-user-select: text; user-select: text; cursor: text; }
+.topic-card-arrow { position: relative; pointer-events: none; }
 .topic-link { background: #ffe9e7; border-color: #f4b7b4; border-top-color: #ee7d7a; }
 .topic-link:hover, thead { background: #fbd2cf; }
 thead, tbody th { color: #703633; }
