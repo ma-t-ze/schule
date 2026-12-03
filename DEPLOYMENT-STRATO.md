@@ -14,7 +14,7 @@ existieren, diese vor dem Upload sichern und mit den Ergänzungen zusammenführe
 
 1. Im privaten Browserfenster `/medientechnik/adobe-indesign` direkt öffnen und
    neu laden: Die InDesign-Seite muss ohne Login erscheinen.
-2. Ebenso `/3tgg2`, `/medientechnik` und `/3tgg12` direkt öffnen und neu laden.
+2. Ebenso `/3tgg2`, `/medientechnik`, `/3tgg12` und `/medientechnik/figma/weihnachtsbuch/` direkt öffnen und neu laden.
 3. `/` ohne Anmeldung öffnen: Die bestehende Vue-Login-Weiterleitung muss greifen.
 4. `/login` direkt öffnen und anschließend die Navigation innerhalb der App prüfen.
 5. `/medientechnik/indesign/william-morris.png` und
