@@ -502,7 +502,6 @@ const routes = [
   {
     path: '/medientechnik/figma/weihnachtsbuch/:step([1-9])?',
     name: 'medientechnik-figma-weihnachtsbuch',
-    beforeEnter: to => to.params.step === '4' ? { name: 'medientechnik-figma-weihnachtsbuch', params: { step: 3 } } : true,
     component: () => import('./components/views/Medientechnik/FigmaWeihnachtsbuch.vue'),
     props: route => ({ step: Number(route.params.step || 1) }),
     meta: { requiresAuth: false }
