@@ -27,14 +27,19 @@ thead th { position: relative; text-align: left; vertical-align: middle; font-we
 .controls button { cursor: pointer; background: #441daf; color: #fff; border: 1px solid #441daf; border-radius: 4px; padding: 10px 16px; font: 600 14px/1.2 Arial, sans-serif; }
 .controls button:hover { background: #36158e; border-color: #36158e; }
 .controls button:focus-visible { outline: 2px solid #441daf; outline-offset: 3px; }
-@media print { .resize-handle, .hint, .controls { display: none; } }
+.bold-tool { position: absolute; z-index: 10; display: none; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid #441daf; border-radius: 4px; background: #fff; color: #441daf; font: 700 16px/1 Arial, sans-serif; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.bold-tool.visible { display: flex; }
+.bold-tool:hover { background: #f0edf9; }
+.bold-tool[aria-pressed="true"] { background: #441daf; color: #fff; }
+.bold-tool:focus-visible { outline: 2px solid #441daf; outline-offset: 2px; }
+@media print { .resize-handle, .hint, .controls, .bold-tool { display: none !important; } }
 tbody th { text-align: left; font-weight: normal; }
 @media screen and (max-width: 700px) { main { width: 267mm; margin: 12mm; } }
 @media print { main { width: auto; margin: 0; } .scroll { overflow: visible; } tr { break-inside: avoid; } }
 </style>
 </head>
 <body><main>
-<p class="hint">Text durch Anklicken bearbeiten. Spaltenbreite ändern: Spaltengrenze ziehen oder mit den Pfeiltasten verschieben.</p>
+<p class="hint">Text durch Anklicken bearbeiten, markierten Text mit „B“ oder Strg/⌘+B fett setzen. Spaltenbreite ändern: Spaltengrenze ziehen oder mit den Pfeiltasten verschieben.</p>
 <div class="controls"><button type="button" id="save-widths">Spaltenbreiten speichern</button> <span id="save-status" role="status"></span></div>
 <div class="scroll"><table class="meta" aria-label="Angaben zur Unterrichtsstunde">
 <colgroup><col><col><col><col><col><col><col><col></colgroup>
@@ -49,21 +54,226 @@ tbody th { text-align: left; font-weight: normal; }
 </tbody></table></div></main>
 <script>
 const planId = new URLSearchParams(location.search).get('plan');
-if (planId && /^[a-zA-Z0-9-]{1,100}$/.test(planId)) {
-  const cells = [...document.querySelectorAll('tbody th, tbody td')];
+
+// Zellinhalt bereinigen: erlaubt sind nur Text, Zeilenumbrüche und Fettschrift.
+function escapeHtml(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function isBoldElement(element) {
+  if (element.tagName === 'B' || element.tagName === 'STRONG') return true;
+  const weight = element.style && element.style.fontWeight;
+  return weight === 'bold' || weight === 'bolder' || Number(weight) >= 600;
+}
+function isNormalElement(element) {
+  const weight = element.style && element.style.fontWeight;
+  return weight === 'normal' || (!!weight && Number(weight) < 600);
+}
+function cleanCellHtml(root) {
+  const runs = [];
+  const push = (text, bold) => {
+    if (!text) return;
+    const last = runs[runs.length - 1];
+    if (last && last.bold === bold) last.text += text; else runs.push({ text, bold });
+  };
+  const endsWithBreak = () => !runs.length || runs[runs.length - 1].text.endsWith('\n');
+  const isLastInRoot = node => {
+    for (let current = node; current !== root; current = current.parentNode) if (current.nextSibling) return false;
+    return true;
+  };
+  function walk(node, bold) {
+    if (node.nodeType === 3) { push(node.nodeValue.replace(/ /g, ' '), bold); return; }
+    if (node.nodeType !== 1 || node.classList.contains('resize-handle')) return;
+    if (node.tagName === 'BR') { if (!isLastInRoot(node)) push('\n', bold); return; }
+    const block = /^(DIV|P|LI|H[1-6])$/.test(node.tagName);
+    if (block && !endsWithBreak()) push('\n', false);
+    const childBold = isNormalElement(node) ? false : bold || isBoldElement(node);
+    node.childNodes.forEach(child => walk(child, childBold));
+    if (block && node.nextSibling && !endsWithBreak()) push('\n', false);
+  }
+  root.childNodes.forEach(child => walk(child, false));
+  return runs.map(run => {
+    const html = escapeHtml(run.text).replace(/\n/g, '<br>');
+    if (!run.bold || !run.text.trim()) return html;
+    // Leerraum an den Rändern außerhalb von <strong> halten
+    const [, lead, core, trail] = html.match(/^((?:\s|<br>)*)([\s\S]*?)((?:\s|<br>)*)$/);
+    return `${lead}<strong>${core}</strong>${trail}`;
+  }).join('');
+}
+function htmlToFragment(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content;
+}
+// Gespeichertes HTML erneut bereinigen, bevor es eingesetzt wird
+function safeHtml(html) {
+  const holder = document.createElement('div');
+  holder.append(htmlToFragment(html));
+  return cleanCellHtml(holder);
+}
+
+// Ohne gültige Plan-ID (Reiter „Vorlage“) ist die Seite schreibgeschützt; lesen kann der Baukasten trotzdem.
+const editable = !!planId && /^[a-zA-Z0-9-]{1,100}$/.test(planId);
+const cells = [...document.querySelectorAll('tbody th, tbody td')];
+// Ursprüngliche Texte der Vorlage festhalten, bevor gespeicherte Änderungen geladen werden
+const templateHtml = cells.map(cell => cleanCellHtml(cell));
+let save = () => false;
+if (!editable) {
+  document.querySelector('.hint').textContent = 'Vorlage (schreibgeschützt). Bearbeitet wird in einem Entwurf; ein Entwurf entsteht, wenn du einen Vorschlag aus dem Storymapping übernimmst.';
+}
+
+if (editable) {
   const key = `verlaufsplan-texte-${planId}`;
-  try {
-    const saved = JSON.parse(localStorage.getItem(key));
-    if (Array.isArray(saved) && saved.length === cells.length && saved.every(value => typeof value === 'string')) cells.forEach((cell, index) => { cell.innerText = saved[index]; });
-  } catch {}
+  // Gespeicherten Stand einsetzen; das Feld, in dem gerade geschrieben wird, bleibt unberührt
+  const restore = raw => {
+    try {
+      const saved = JSON.parse(raw);
+      const skip = cell => cell === document.activeElement;
+      // Format 2: { v: 2, cells: [html] }; älteres Format: [reiner Text]
+      if (saved && saved.v === 2 && Array.isArray(saved.cells) && saved.cells.length === cells.length && saved.cells.every(value => typeof value === 'string')) cells.forEach((cell, index) => { if (!skip(cell)) cell.innerHTML = safeHtml(saved.cells[index]); });
+      else if (Array.isArray(saved) && saved.length === cells.length && saved.every(value => typeof value === 'string')) cells.forEach((cell, index) => { if (!skip(cell)) cell.innerText = saved[index]; });
+      else if (saved === null) cells.forEach((cell, index) => { if (!skip(cell)) cell.innerHTML = templateHtml[index]; });
+    } catch {}
+  };
+  try { restore(localStorage.getItem(key)); } catch {}
+  // Änderungen aus einem anderen Fenster (z. B. „Verlaufsplan in neuem Fenster öffnen“) sofort übernehmen
+  window.addEventListener('storage', event => { if (event.key === key) restore(event.newValue); });
+
+  const status = document.getElementById('save-status');
+  save = () => {
+    try { localStorage.setItem(key, JSON.stringify({ v: 2, cells: cells.map(cleanCellHtml) })); }
+    catch { status.textContent = 'Text konnte nicht gespeichert werden.'; }
+  };
+
+  // Schwebender „B“-Button über der Zelle, die gerade bearbeitet wird
+  const tool = document.createElement('button');
+  tool.type = 'button';
+  tool.className = 'bold-tool';
+  tool.textContent = 'B';
+  tool.title = `Fett (${/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘B' : 'Strg+B'})`;
+  tool.setAttribute('aria-label', 'Fett');
+  tool.setAttribute('aria-pressed', 'false');
+  document.body.append(tool);
+  let activeCell = null;
+  const placeTool = () => {
+    if (!activeCell) return;
+    const rect = activeCell.getBoundingClientRect();
+    tool.style.left = `${rect.right + window.scrollX - 34}px`;
+    tool.style.top = `${rect.top + window.scrollY - 36}px`;
+  };
+  const updatePressed = () => {
+    const selection = window.getSelection();
+    const inside = activeCell && selection.rangeCount && activeCell.contains(selection.anchorNode);
+    tool.setAttribute('aria-pressed', String(!!(inside && document.queryCommandState('bold'))));
+  };
+  const toggleBold = () => {
+    if (!activeCell) return;
+    if (document.activeElement !== activeCell) activeCell.focus();
+    document.execCommand('styleWithCSS', false, false);
+    document.execCommand('bold');
+    updatePressed();
+    save();
+  };
+  // Erst nach dem Fokuswechsel prüfen: Beim direkten Wechsel in ein anderes Feld bleibt der Button sichtbar,
+  // ausgeblendet wird nur, wenn weder ein Feld noch der Button den Fokus hat.
+  const hideIfIdle = () => setTimeout(() => {
+    const focused = document.activeElement;
+    if (focused === tool || cells.includes(focused)) return;
+    activeCell = null;
+    tool.classList.remove('visible');
+  }, 0);
+  tool.addEventListener('mousedown', event => event.preventDefault());
+  tool.addEventListener('click', toggleBold);
+  document.addEventListener('selectionchange', updatePressed);
+  window.addEventListener('resize', placeTool);
+  document.querySelector('.scroll').addEventListener('scroll', placeTool);
+
   cells.forEach(cell => {
     cell.contentEditable = 'true';
     cell.setAttribute('aria-label', 'Text bearbeiten');
-    cell.addEventListener('input', () => {
-      try { localStorage.setItem(key, JSON.stringify(cells.map(item => item.innerText))); }
-      catch { document.getElementById('save-status').textContent = 'Text konnte nicht gespeichert werden.'; }
+    cell.addEventListener('input', () => { save(); placeTool(); });
+    cell.addEventListener('focus', () => { activeCell = cell; tool.classList.add('visible'); placeTool(); updatePressed(); });
+    cell.addEventListener('blur', hideIfIdle);
+    cell.addEventListener('keydown', event => {
+      const mod = (event.metaKey || event.ctrlKey) && !event.altKey;
+      const letter = event.key.toLowerCase();
+      if (mod && letter === 'b') { event.preventDefault(); toggleBold(); }
+      // Kursiv und Unterstrichen werden nicht gespeichert, daher gesperrt
+      if (mod && (letter === 'i' || letter === 'u')) event.preventDefault();
     });
+    cell.addEventListener('beforeinput', event => {
+      if (event.inputType && event.inputType.startsWith('format') && event.inputType !== 'formatBold') event.preventDefault();
+    });
+    // Nur reinen Text einfügen
+    cell.addEventListener('paste', event => {
+      event.preventDefault();
+      const text = (event.clipboardData && event.clipboardData.getData('text/plain')) || '';
+      text.replace(/\r\n?/g, '\n').split('\n').forEach((line, index) => {
+        if (index > 0) document.execCommand('insertLineBreak');
+        if (line) document.execCommand('insertText', false, line);
+      });
+      save();
+    });
+    cell.addEventListener('drop', event => event.preventDefault());
   });
+  tool.addEventListener('blur', hideIfIdle);
+}
+
+// Schnittstelle für den Unterrichtsbaukasten (gleiche Herkunft): Struktur lesen und Vorschläge übernehmen.
+{
+  const htmlText = html => html.replace(/<br>/g, '\n').replace(/<\/?strong>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
+  const columnKeys = { phase: 'phase', students: 'schueler', teacher: 'lehrer', method: 'methode', media: 'medien' };
+  window.verlaufsplanApi = {
+    editable,
+    // Bereinigtes HTML aller Zellen in Dokumentreihenfolge (Grundlage für einen neuen Entwurf)
+    cells() { return cells.map(cell => cleanCellHtml(cell)); },
+    // source: 'current' (gespeicherter Stand) oder 'template' (ursprüngliche Vorlage)
+    structure(source = 'current') {
+      const info = cell => {
+        const index = cells.indexOf(cell);
+        return { index, text: htmlText(source === 'template' ? templateHtml[index] : cleanCellHtml(cell)) };
+      };
+      const meta = document.querySelector('table.meta');
+      const metaHeaders = meta ? [...meta.querySelectorAll('thead th')].map(th => th.textContent.trim()) : [];
+      const goalCell = meta ? meta.querySelectorAll('tbody td')[metaHeaders.indexOf('Lernziele')] : null;
+      const lessonCell = meta ? meta.querySelectorAll('tbody td')[metaHeaders.indexOf('Stunde')] : null;
+      const plan = document.querySelector('table[aria-label="Unterrichtsverlauf"]');
+      if (!plan) return { lernziele: null, stunde: null, rows: [] };
+      const keys = [...plan.querySelectorAll('thead th')].map(th => columnKeys[[...th.classList].find(name => columnKeys[name])] || null);
+      const rows = [...plan.querySelectorAll('tbody tr')].map(tr => {
+        const row = {};
+        [...tr.children].forEach((cell, column) => { if (keys[column]) row[keys[column]] = info(cell); });
+        return row;
+      });
+      return { lernziele: goalCell ? info(goalCell) : null, stunde: lessonCell ? info(lessonCell) : null, rows };
+    },
+    // Daten für den PDF-Export: Überschriften, aktuelle Spaltenbreiten (in %) und bereinigter Inhalt jeder Zelle
+    exportData() {
+      return [...document.querySelectorAll('table')].map(table => {
+        const headers = [...table.querySelectorAll('thead th')];
+        const measured = headers.map(th => th.getBoundingClientRect().width);
+        const total = measured.reduce((sum, width) => sum + width, 0);
+        const fromCols = [...table.querySelectorAll('col')].map(col => parseFloat(col.style.width) || 0);
+        const widths = total > 0 ? measured.map(width => width / total * 100)
+          : fromCols.some(Boolean) ? fromCols : headers.map(() => 100 / headers.length);
+        return {
+          label: table.getAttribute('aria-label') || '',
+          headers: headers.map(th => th.textContent.trim()),
+          widths,
+          rows: [...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(cell => cleanCellHtml(cell)))
+        };
+      });
+    },
+    apply(changes) {
+      if (!editable || !Array.isArray(changes)) return false;
+      changes.forEach(change => {
+        const cell = cells[change && change.index];
+        if (cell && typeof change.html === 'string') cell.innerHTML = safeHtml(change.html);
+      });
+      save();
+      return true;
+    }
+  };
 }
 const saveWidths = [];
 document.querySelectorAll('table').forEach((table, tableIndex) => {

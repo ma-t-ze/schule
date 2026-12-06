@@ -329,6 +329,26 @@ const routes = [
     meta: { requiresAuth: false }
   },
   {
+    path: '/3tgg2/web-app-gestalten',
+    name: '3tgg2-web-app-gestalten',
+    component: () => import('./components/views/TGG2/WebAppGestalten.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    path: '/3tgg2/web-app-gestalten/tutorial/1/:step([1-3])?',
+    name: '3tgg2-figma-tutorial-1',
+    component: () => import('./components/views/TGG2/FigmaErsterSchritt.vue'),
+    props: route => ({ step: Number(route.params.step || 1) }),
+    meta: { requiresAuth: false }
+  },
+  {
+    path: '/3tgg2/web-app-gestalten/tutorial/2/:step(11|10|[1-9])?',
+    name: '3tgg2-figma-tutorial-2',
+    component: () => import('./components/views/TGG2/FigmaZweiterSchritt.vue'),
+    props: route => ({ step: Number(route.params.step || 1) }),
+    meta: { requiresAuth: false }
+  },
+  {
     path: '/3tgg2/entwicklung-einer-app-design-thinking',
     name: '3tgg2-design-thinking',
     component: () => import('./components/views/TGG2/DesignThinking.vue'),

@@ -2,7 +2,7 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import { PhCaretDown, PhCheckCircle } from '@phosphor-icons/vue'
+import { PhCaretDown, PhCheckCircle, PhX } from '@phosphor-icons/vue'
 import Checkbox from 'primevue/checkbox'
 import Message from 'primevue/message'
 import Panel from 'primevue/panel'
@@ -17,6 +17,9 @@ import { outputDocuments, validOutputDocumentIds, outputDocumentContext, storyMa
 import MaterialsDialog from './MaterialsDialog.vue'
 import GmtFortschritt from './GmtFortschritt.vue'
 import StoryMappingBoard from './StoryMappingBoard.vue'
+import StoryText from './StoryText.vue'
+import { planProposalPrompt, parsePlanProposal, planChanges, planLimits, planSchedule, formatClock } from './verlaufsplanProposal.js'
+import { TEMPLATE_TAB, loadPlanVersions, savePlanVersions, addPlanVersion, removePlanVersion, removeAllPlanVersions, versionLabel, versionsKey } from './planVersions.js'
 import { addSuggestedSubtasks, replaceEntrySubtasks, replaceTaskSubtasks } from './lessonSubtasks.js'
 import { materialDocumentContext, restoreMaterialDocuments } from './materialDocuments.js'
 
@@ -191,6 +194,7 @@ function deleteDraft() {
   }
   if (legacyDraft.value.trim() === record.text.trim()) legacyDraft.value = ''
   draftHistory.value = draftHistory.value.filter(item => item.id !== record.id)
+  try { removeAllPlanVersions(localStorage, record.id) } catch { /* Verlaufsplan-Fassungen bleiben dann erhalten. */ }
   deleteDraftDialogOpen.value = false
   draftToDelete.value = null
   save()
@@ -298,7 +302,9 @@ async function poll() {
     if (job.status === 'running') return
     busy.value = false
     jobId.value = ''
-    if (job.status !== 'completed') { error.value = job.error || 'Codex konnte den Auftrag nicht abschließen.'; return }
+    if (job.status !== 'completed') { if (jobType.value === 'plan') { jobTarget.value = ''; jobMapping.value = '' } error.value = job.error || 'Codex konnte den Auftrag nicht abschließen.'; return }
+    // Verlaufsplan-Vorschläge eigenständig behandeln: Fehler nicht als Storymapping-Antwort anzeigen
+    if (jobType.value === 'plan') { await finishPlanJob(job.result); return }
     try {
       if (jobType.value === 'goal') {
         form.goal = job.result.trim(); refreshPrompt()
@@ -375,10 +381,10 @@ function publishPhaseOverview() {
 phaseChannel.onmessage = event => {
   const data = event.data
   if (data?.type === 'request') { publishPhaseOverview(); return }
-  if (data?.draftId !== activeDraftId.value || phasesLocked.value) return
+  // Abgelehnte Änderungen sofort zurücksetzen, damit die Übersicht nichts Ungespeichertes zeigt
+  if (data?.draftId !== activeDraftId.value || phasesLocked.value) { publishPhaseOverview(); return }
+  // Nur die Dauer wird übernommen; Text und Überschrift des Phasenscreens ändern das Storymapping nicht
   if (data.type === 'minutes') storyBoard.value?.setPhaseMinutes(data.index, data.value)
-  if (data.type === 'text' && typeof data.value === 'string') storyBoard.value?.setPhaseText(data.index, data.value)
-  if (data.type === 'heading' && typeof data.value === 'string') storyBoard.value?.setPhaseHeading(data.index, data.value)
 }
 function openPhaseOverview() {
   publishPhaseOverview()
@@ -403,11 +409,43 @@ function resizePlanFrame(event) {
   observer.observe(doc.querySelector('main') || doc.body)
   frame.addEventListener('load', () => observer.disconnect(), { once: true })
 }
-function deleteOutputDocument() {
-  if (!window.confirm('Verlaufsplan und seine gespeicherten Texte löschen?')) return
-  try { localStorage.removeItem(`verlaufsplan-texte-${activeDraftId.value}`) }
-  catch { error.value = 'Der Verlaufsplan konnte nicht gelöscht werden.'; return }
-  boardVersion.value++
+// Reiter des Verlaufsplans: „Vorlage“ (schreibgeschützt) und die Fassungen „Entwurf 1, 2, …“ dieses Unterrichtsentwurfs
+const planVersions = ref({ versions: [], active: TEMPLATE_TAB })
+const planBase = '/material/unterrichtsbaukasten/ausgabedokumente/verlaufsplan.html'
+const activePlanId = computed(() => (planVersions.value.active === TEMPLATE_TAB ? '' : planVersions.value.active))
+const planSrc = computed(() => (activePlanId.value ? `${planBase}?plan=${encodeURIComponent(activePlanId.value)}` : `${planBase}?vorlage=1`))
+watch(activeDraftId, draftId => {
+  try { planVersions.value = loadPlanVersions(localStorage, draftId) } catch { planVersions.value = { versions: [], active: TEMPLATE_TAB, next: 1 } }
+}, { immediate: true })
+// Fassungen, die in einem anderen Fenster angelegt oder gelöscht werden, sofort anzeigen (geöffneter Reiter bleibt)
+function onPlanVersionsStorage(event) {
+  if (event.key !== versionsKey(activeDraftId.value)) return
+  const current = freshPlanVersions()
+  const keep = planVersions.value.active
+  const active = keep === TEMPLATE_TAB || current.versions.some(version => version.id === keep) ? keep : current.active
+  planVersions.value = { ...current, active }
+}
+window.addEventListener('storage', onPlanVersionsStorage)
+onBeforeUnmount(() => window.removeEventListener('storage', onPlanVersionsStorage))
+// Vor jedem Schreiben frisch lesen: Ein zweites Baukasten-Fenster könnte inzwischen Fassungen angelegt haben
+function freshPlanVersions() {
+  try { return loadPlanVersions(localStorage, activeDraftId.value) } catch { return planVersions.value }
+}
+// Reiter sind gesperrt, solange ein Vorschlag erstellt oder geprüft wird
+const planTabsLocked = computed(() => planBusy.value || planDialogOpen.value)
+function selectPlanVersion(id, { force = false } = {}) {
+  if (planTabsLocked.value && !force) return
+  const current = freshPlanVersions()
+  if (id !== TEMPLATE_TAB && !current.versions.some(version => version.id === id)) { planVersions.value = current; return }
+  planVersions.value = { ...current, active: id }
+  try { savePlanVersions(localStorage, activeDraftId.value, planVersions.value) } catch { /* Auswahl gilt dann nur bis zum Neuladen. */ }
+}
+function deletePlanVersion(version) {
+  if (planTabsLocked.value) return
+  if (!window.confirm(`„${versionLabel(version)}“ des Verlaufsplans löschen? Die Texte dieser Fassung gehen verloren.`)) return
+  try { planVersions.value = removePlanVersion(localStorage, activeDraftId.value, freshPlanVersions(), version.id) }
+  catch { error.value = 'Der Entwurf konnte nicht gelöscht werden.'; return }
+  planNotice.value = `${versionLabel(version)} gelöscht.`
 }
 async function adjustEntrySubtasks() {
   if (busy.value || jobId.value || !entryGuidance.value.trim()) return
@@ -458,6 +496,144 @@ ${visibleStoryMapping.value}`
     save(); schedulePoll()
   } catch (cause) { busy.value = false; error.value = cause.message }
 }
+// Verlaufsplan aus dem Storymapping vorschlagen: Codex erstellt einen Vorschlag,
+// der Zelle für Zelle angezeigt und nur nach Bestätigung übernommen wird.
+const planFrame = ref(null)
+const planProposal = ref([])
+const planDialogOpen = ref(false)
+const planNotice = ref('')
+const planStale = ref(false)
+// Hinweis zur Zeitplanung im Vorschlag: { severity, text } oder null
+const planTiming = ref(null)
+function describeSchedule(schedule) {
+  if (schedule.start === null) return { severity: 'warn', text: 'Kein Stundenbeginn gefunden. Trage im Verlaufsplan unter „Stunde“ die Uhrzeit ein (z. B. „10:35–11:20“), dann werden die Anfangszeiten der Phasen berechnet.' }
+  if (schedule.rows.some(row => !row.minutes)) return { severity: 'warn', text: 'Nicht für alle Phasen ist eine Dauer bekannt. Anfangszeiten werden nur bis zur ersten Phase ohne Dauer berechnet.' }
+  const end = formatClock(schedule.start + schedule.total)
+  if (schedule.lessonMinutes !== null && schedule.total !== schedule.lessonMinutes) {
+    const difference = schedule.total - schedule.lessonMinutes
+    return { severity: 'warn', text: `Die Phasen ergeben ${schedule.total} Min. (Ende ${end}), die Stunde dauert laut „Stunde“ ${schedule.lessonMinutes} Min. (${difference > 0 ? `${difference} Min. zu viel` : `${-difference} Min. zu wenig`}).` }
+  }
+  return { severity: 'info', text: `Anfangszeiten berechnet ab ${formatClock(schedule.start)}: ${schedule.total} Min., Ende ${end}.` }
+}
+const planBusy = computed(() => busy.value && jobType.value === 'plan')
+const canProposePlan = computed(() => service.value === 'ready' && !busy.value && !jobId.value && Boolean(activeDraftId.value) && Boolean(lessonDraft.value.trim()))
+// 4: Statusmeldung gehört zum jeweiligen Entwurf
+watch(activeDraftId, () => { planNotice.value = '' })
+function planApi() {
+  try { return planFrame.value?.contentWindow?.verlaufsplanApi || null } catch { return null }
+}
+// Nur die Phasendauer wird übernommen. Überschriften und Texte der Phasenübersicht sind schülergerecht formuliert
+// und gehören nicht in den Verlaufsplan; die Inhalte liest Codex direkt aus dem Storymapping.
+function planMinutes() {
+  return (storyBoard.value?.phaseOverview || []).slice(0, 5).map(phase => phase.minutes || null)
+}
+// Nach einem Neuladen ist das iframe evtl. noch nicht bereit
+async function waitForPlanApi(timeoutMs = 8000) {
+  const expected = new URL(planSrc.value, location.origin).search
+  const ready = () => { try { return planFrame.value?.contentWindow?.location.search === expected ? planApi() : null } catch { return null } }
+  for (let waited = 0; waited < timeoutMs; waited += 100) {
+    if (ready()) return ready()
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  return null
+}
+async function proposePlan() {
+  if (!canProposePlan.value) return
+  planNotice.value = ''
+  const template = planApi()?.structure('template')
+  if (!template?.rows?.length) { error.value = 'Der Verlaufsplan ist noch nicht geladen. Bitte kurz warten und erneut versuchen.'; return }
+  const requestText = planProposalPrompt({
+    storyMapping: visibleStoryMapping.value,
+    goal: form.goal,
+    className: classes.filter(item => classIds.value.includes(item.id)).map(item => item.label).join(', '),
+    arrangement: form.arrangement,
+    socialForm: socialForms.find(item => item.id === form.socialForm)?.label || '',
+    mediaMaterials: form.mediaMaterials,
+    goalContext: cognitiveGoalContext(selectedCognitiveGoalIds.value) + affectiveGoalContext(selectedAffectiveGoalIds.value),
+    minutes: planMinutes(),
+    template
+  })
+  if (new TextEncoder().encode(requestText).length > 60_000) { error.value = 'Der Auftrag ist zu lang. Bitte das Storymapping kürzen.'; return }
+  jobType.value = 'plan'
+  jobTarget.value = activeDraftId.value
+  jobMapping.value = visibleStoryMapping.value
+  // Reiter, für den der Vorschlag erstellt wird (Grundlage für Vergleich und neuen Entwurf)
+  jobSource.value = planVersions.value.active
+  busy.value = true; error.value = ''
+  try {
+    const job = await request('jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: requestText }) })
+    jobId.value = job.id
+    save(); schedulePoll()
+  } catch (cause) { busy.value = false; jobTarget.value = ''; jobMapping.value = ''; error.value = cause.message }
+}
+async function finishPlanJob(result) {
+  const draft = jobTarget.value
+  const mapping = jobMapping.value
+  const base = jobSource.value || TEMPLATE_TAB
+  jobTarget.value = ''; jobMapping.value = ''; jobSource.value = ''
+  try {
+    if (draft !== activeDraftId.value) throw new Error('Der Vorschlag gehört zu einem anderen Entwurf.')
+    // Zum Ausgangsreiter zurückkehren, falls inzwischen ein anderer geöffnet ist
+    if (base !== planVersions.value.active) {
+      if (base !== TEMPLATE_TAB && !freshPlanVersions().versions.some(version => version.id === base)) throw new Error('Der Entwurf, für den der Vorschlag erstellt wurde, wurde gelöscht.')
+      selectPlanVersion(base, { force: true })
+      await nextTick()
+    }
+    const api = await waitForPlanApi()
+    if (!api) throw new Error('Der Verlaufsplan ist nicht geladen.')
+    showPlanProposal(api, parsePlanProposal(result), mapping !== visibleStoryMapping.value)
+    error.value = ''
+  } catch (cause) {
+    error.value = `Vorschlag für den Verlaufsplan: ${cause.message} Bitte erneut vorschlagen lassen; der Verlaufsplan ist unverändert.`
+  }
+}
+function showPlanProposal(api, proposal, stale = false) {
+  const structure = api.structure()
+  const changes = planChanges(structure, proposal, planMinutes(), planLimits(api.structure('template')))
+  planStale.value = stale
+  planTiming.value = describeSchedule(planSchedule(structure, planMinutes()))
+  if (!changes.length) { planNotice.value = 'Der Vorschlag entspricht bereits dem aktuellen Verlaufsplan.'; return }
+  planProposal.value = changes.map(change => ({ ...change, selected: true }))
+  planDialogOpen.value = true
+}
+function setAllPlanChanges(selected) { planProposal.value.forEach(change => { change.selected = selected }) }
+// Übernehmen legt einen neuen Entwurf an: Kopie des geöffneten Reiters plus ausgewählte Felder.
+// Die bisher geöffnete Fassung bleibt unverändert erhalten.
+function applyPlanProposal() {
+  const chosen = planProposal.value.filter(change => change.selected)
+  const api = planApi()
+  if (!api?.cells) { error.value = 'Der Verlaufsplan ist nicht geladen. Der Vorschlag wurde nicht übernommen.'; return }
+  if (!chosen.length) { discardPlanProposal(); return }
+  const cells = api.cells()
+  for (const change of chosen) if (change.index >= 0 && change.index < cells.length) cells[change.index] = change.newHtml
+  try {
+    const { state, version } = addPlanVersion(localStorage, activeDraftId.value, freshPlanVersions(), cells)
+    planVersions.value = state
+    planNotice.value = `${versionLabel(version)} angelegt: ${chosen.length} ${chosen.length === 1 ? 'Feld' : 'Felder'} übernommen.`
+  } catch (cause) { error.value = `Der Entwurf konnte nicht angelegt werden: ${cause.message}`; return }
+  planDialogOpen.value = false
+  planProposal.value = []
+}
+// PDF-Download des Verlaufsplans (aktueller Stand aus dem iframe, inklusive Fettschrift und Spaltenbreiten)
+const planPdfBusy = ref(false)
+async function downloadPlanPdf() {
+  if (planPdfBusy.value) return
+  const api = planApi()
+  if (!api?.exportData) { error.value = 'Der Verlaufsplan ist noch nicht geladen. Bitte kurz warten und erneut versuchen.'; return }
+  planPdfBusy.value = true
+  try {
+    const { exportVerlaufsplanPdf } = await import('./exportVerlaufsplanPdf.js')
+    const topic = (form.topic || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)
+    await exportVerlaufsplanPdf(api.exportData(), `Verlaufsplan${topic ? ` – ${topic}` : ''}.pdf`)
+  } catch (cause) { error.value = `Der Verlaufsplan konnte nicht als PDF gespeichert werden: ${cause.message}` }
+  finally { planPdfBusy.value = false }
+}
+function discardPlanProposal() {
+  planDialogOpen.value = false
+  planProposal.value = []
+  planNotice.value = 'Vorschlag verworfen. Der Verlaufsplan ist unverändert.'
+}
+
 const promptInput = ref(null)
 async function resizePrompt() {
   await nextTick()
@@ -508,7 +684,7 @@ onMounted(async () => {
         legacyDraft.value += `\n\n## Bisheriger manueller Prompt\n\n${saved.prompt}`
       }
       jobId.value = saved.jobType !== 'output-document' && /^[a-f0-9-]{36}$/.test(saved.jobId) ? saved.jobId : ''
-      jobType.value = ['review', 'goal', 'features', 'lesson', 'entry', 'task-adjust'].includes(saved.jobType) ? saved.jobType : 'design'
+      jobType.value = ['review', 'goal', 'features', 'lesson', 'entry', 'task-adjust', 'plan'].includes(saved.jobType) ? saved.jobType : 'design'
       jobPerspectives.value = Array.isArray(saved.jobPerspectives) ? saved.jobPerspectives.filter(id => perspectives.some(item => item.id === id)) : []
       jobSource.value = typeof saved.jobSource === 'string' ? saved.jobSource : ''
       jobMapping.value = typeof saved.jobMapping === 'string' ? saved.jobMapping : ''
@@ -581,9 +757,18 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
         <p v-if="!lessonDraft" class="help">Das Grundgerüst ist noch unausgefüllt. Ergänze passende Handlungsschritte oder erstelle einen Vorschlag.</p>
           <StoryMappingBoard :key="boardVersion" ref="storyBoard" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" />
           <Panel header="Verlaufsplan" toggleable style="margin-top: 24px">
-            <Button label="Verlaufsplan löschen" severity="danger" outlined size="small" style="margin-right: 12px" @click="deleteOutputDocument" />
-            <a :href="`/material/unterrichtsbaukasten/ausgabedokumente/verlaufsplan.html?plan=${encodeURIComponent(activeDraftId)}`" target="_blank" rel="noopener noreferrer">Verlaufsplan in neuem Fenster öffnen</a>
-            <iframe :key="`${activeDraftId}-${boardVersion}`" :src="`/material/unterrichtsbaukasten/ausgabedokumente/verlaufsplan.html?plan=${encodeURIComponent(activeDraftId)}`" title="Vorlage Verlaufsplan" scrolling="no" @load="resizePlanFrame" style="display: block; width: 100%; height: 0; margin-top: 12px; border: 1px solid #dce3dd"></iframe>
+            <Button :label="planBusy ? 'Vorschlag wird erstellt …' : 'Aus Storymapping vorschlagen'" :loading="planBusy" :disabled="!canProposePlan && !planBusy" size="small" style="margin-right: 12px" title="Codex schlägt Inhalte für den Verlaufsplan vor. Du entscheidest danach Feld für Feld, was übernommen wird." @click="proposePlan" />
+            <Button :label="planPdfBusy ? 'PDF wird erstellt …' : 'Als PDF herunterladen'" :loading="planPdfBusy" outlined size="small" style="margin-right: 12px" @click="downloadPlanPdf" />
+            <a :href="planSrc" target="_blank" rel="noopener noreferrer">{{ activePlanId ? 'Entwurf in neuem Fenster öffnen' : 'Vorlage in neuem Fenster öffnen' }}</a>
+            <div class="plan-tabs" role="tablist" aria-label="Fassungen des Verlaufsplans">
+              <button type="button" role="tab" class="plan-tab" :class="{ active: !activePlanId }" :aria-selected="!activePlanId" :disabled="planTabsLocked" @click="selectPlanVersion(TEMPLATE_TAB)">Vorlage</button>
+              <div v-for="version in planVersions.versions" :key="version.id" class="plan-tab" :class="{ active: planVersions.active === version.id }">
+                <button type="button" role="tab" class="plan-tab-label" :aria-selected="planVersions.active === version.id" :disabled="planTabsLocked" @click="selectPlanVersion(version.id)">{{ versionLabel(version) }}</button>
+                <button type="button" class="plan-tab-delete" :aria-label="`${versionLabel(version)} löschen`" :title="`${versionLabel(version)} löschen`" :disabled="planTabsLocked" @click="deletePlanVersion(version)"><PhX :size="14" weight="bold" /></button>
+              </div>
+            </div>
+            <p v-if="planNotice" class="help plan-notice" role="status">{{ planNotice }}</p>
+            <iframe ref="planFrame" :key="`${activeDraftId}-${planVersions.active}-${boardVersion}`" :src="planSrc" :title="activePlanId ? 'Verlaufsplan, Entwurf' : 'Verlaufsplan, Vorlage'" scrolling="no" @load="resizePlanFrame" style="display: block; width: 100%; height: 0; margin-top: 12px; border: 1px solid #dce3dd"></iframe>
           </Panel>
           <Panel header="Phasenübersicht" toggleable style="margin-top: 24px">
             <Button label="In extra Fenster öffnen" outlined size="small" style="margin-bottom: 12px" @click="openPhaseOverview" />
@@ -594,7 +779,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
                 <label class="phase-duration">Dauer in Minuten
                   <input type="number" min="1" max="720" step="1" :value="phase.minutes ?? ''" :disabled="phasesLocked" :aria-label="`Dauer für ${phase.heading} in Minuten`" @change="event => { if (!storyBoard?.setPhaseMinutes(index, event.target.value)) event.target.value = phase.minutes ?? '' }" />
                 </label>
-                <p v-if="phase.text">{{ phase.text }}</p>
+                <p v-if="phase.text"><StoryText :text="phase.text" /></p>
               </article>
             </div>
           </Panel>
@@ -658,6 +843,32 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
     </div>
     <GmtFortschritt v-model:visible="gmtDialogOpen" />
     <MaterialsDialog v-model:visible="materialsDialogOpen" :text="form.mediaMaterials" :documents="materialDocuments" @save="saveMaterials" />
+    <Dialog v-model:visible="planDialogOpen" header="Vorschlag für den Verlaufsplan" modal :closable="false" :close-on-escape="false" :style="{ width: 'min(1100px, calc(100vw - 32px))' }">
+      <p class="help">Links steht der aktuelle Text, rechts der Vorschlag aus dem Storymapping. Nur ausgewählte Felder werden übernommen; nichts wird ohne deine Bestätigung geändert.</p>
+      <Message v-if="planTiming" :severity="planTiming.severity" :closable="false" style="margin-bottom: 8px">{{ planTiming.text }}</Message>
+      <Message v-if="planStale" severity="warn" :closable="false" style="margin-bottom: 8px">Das Storymapping wurde während der Anfrage geändert. Der Vorschlag beruht auf dem vorherigen Stand.</Message>
+      <div class="plan-select-all">
+        <Button label="Alle auswählen" text size="small" @click="setAllPlanChanges(true)" />
+        <Button label="Keine auswählen" text size="small" @click="setAllPlanChanges(false)" />
+      </div>
+      <ul class="plan-changes">
+        <li v-for="change in planProposal" :key="change.index" class="plan-change" :class="{ off: !change.selected }">
+          <label class="plan-change-head">
+            <Checkbox v-model="change.selected" binary :input-id="`plan-change-${change.index}`" />
+            <span>{{ change.label }}</span>
+            <span v-if="change.tooLong" class="plan-too-long" :title="`Die längste Zelle dieser Spalte in der Vorlage hat ${change.max} Zeichen.`">länger als die Vorlage ({{ change.length }}/{{ change.max }} Zeichen)</span>
+          </label>
+          <div class="plan-change-columns">
+            <div><span class="plan-change-tag">Bisher</span><p class="plan-old">{{ change.oldText || '–' }}</p></div>
+            <div><span class="plan-change-tag">Vorschlag</span><p class="plan-new"><StoryText :text="change.newText" /></p></div>
+          </div>
+        </li>
+      </ul>
+      <template #footer>
+        <Button label="Verwerfen" severity="secondary" outlined @click="discardPlanProposal" />
+        <Button :label="`${planProposal.filter(change => change.selected).length} übernehmen`" :disabled="!planProposal.some(change => change.selected)" @click="applyPlanProposal" />
+      </template>
+    </Dialog>
     <Dialog v-model:visible="deleteDraftDialogOpen" header="Unterrichtsentwurf löschen" modal :style="{ width: 'min(480px, calc(100vw - 32px))' }">
       <p>„{{ draftToDelete?.title }}“ endgültig löschen?</p>
       <template #footer>
@@ -809,6 +1020,28 @@ label { font-weight: 500; font-size: 14px; line-height: 1.5; overflow-wrap: anyw
 .history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .history-list { display: grid; gap: 14px; }
 .history-entry { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid #dce3d9; border-radius: 10px; }
+.plan-notice { margin: 8px 0 0; }
+.plan-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; border-bottom: 1px solid var(--school-border, #dedede); }
+.plan-tab { display: inline-flex; align-items: center; margin-bottom: -1px; border: 1px solid var(--school-border, #dedede); border-radius: 4px 4px 0 0; background: #f4f7f5; color: #262626; font: inherit; font-size: 14px; }
+button.plan-tab, .plan-tab-label { padding: 6px 14px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+button.plan-tab { border: 1px solid var(--school-border, #dedede); background: #f4f7f5; }
+.plan-tab.active { border-bottom-color: #fff; background: #fff; color: var(--school-primary, #441daf); font-weight: 600; }
+.plan-tab-delete { display: grid; place-items: center; width: 24px; height: 24px; margin-right: 4px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #5f6470; cursor: pointer; }
+.plan-tab-delete:hover:not(:disabled) { background: #fdecea; color: #a1261b; }
+.plan-tab button:disabled, button.plan-tab:disabled { cursor: not-allowed; opacity: 0.6; }
+.plan-tab button:focus-visible, button.plan-tab:focus-visible { outline: 2px solid var(--school-primary, #441daf); outline-offset: 1px; }
+.plan-select-all { display: flex; gap: 4px; margin-bottom: 8px; }
+.plan-changes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.plan-change { padding: 12px; border: 1px solid var(--school-border, #dedede); border-radius: 4px; }
+.plan-change.off { opacity: 0.55; }
+.plan-too-long { margin-left: auto; padding: 2px 8px; border-radius: 4px; background: #fdecea; color: #a1261b; font-size: 12px; font-weight: 600; }
+.plan-change-head { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.plan-change-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; }
+.plan-change-tag { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #5f6470; }
+.plan-old, .plan-new { margin: 4px 0 0; white-space: pre-line; }
+.plan-old { color: #5f6470; }
+.plan-new { padding: 6px 8px; border-left: 3px solid var(--school-primary, #441daf); background: #f0edf9; }
+@media (max-width: 700px) { .plan-change-columns { grid-template-columns: 1fr; } }
 .phase-overview { display: flex; flex-wrap: wrap; gap: 12px; }
 .phase-overview-card { flex: 1 1 160px; min-width: 0; padding: 16px; border: 1px solid var(--school-border, #dedede); border-radius: 4px; background: #f0edf9; border-top: 5px solid #6750a4; }
 .phase-overview-card:nth-child(5n + 2) { background: #e8f4f5; border-top-color: #277c91; }

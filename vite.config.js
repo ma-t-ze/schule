@@ -5,6 +5,7 @@ import localGradesPlugin from './dev/localGradesPlugin.js';
 import localLessonPlugin from './dev/localLessonPlugin.js';
 import localAssessmentPlugin from './dev/localAssessmentPlugin.js';
 import localStyleKitPlugin from './dev/localStyleKitPlugin.js';
+import publicHtmlReloadPlugin from './dev/publicHtmlReloadPlugin.js';
 import { fileURLToPath } from 'node:url';
 import path from 'path'; // Import the 'path' module to work with file paths
 
@@ -15,6 +16,7 @@ export default defineConfig(({ command }) => ({
     localLessonPlugin(fileURLToPath(new URL('.', import.meta.url))),
     localAssessmentPlugin(fileURLToPath(new URL('.', import.meta.url))),
     localStyleKitPlugin(fileURLToPath(new URL('.', import.meta.url))),
+    publicHtmlReloadPlugin(),
     vue(),
     vueDevtools()
   ],

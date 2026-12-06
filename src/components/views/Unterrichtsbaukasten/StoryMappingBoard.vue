@@ -68,7 +68,7 @@ defineExpose({ exportPdf, setPhaseMinutes, setPhaseText, setPhaseHeading, phaseO
   const minutes = Number(stored) > 0 ? Number(stored) : null
   let customHeading
   try { customHeading = JSON.parse(map.value.extraRows.find(row => row.label === `Phasenüberschrift · ${ordinal + 1}`)?.values?.[0]?.text) } catch { /* No custom heading. */ }
-  return { heading: typeof customHeading === 'string' ? customHeading : (heading || (text && text !== 'Aktivität' ? text : 'Aktivität')), text: heading && text && text !== 'Aktivität' ? text : '', minutes }
+  return { heading: typeof customHeading === 'string' ? customHeading : (heading || `Phase ${ordinal + 1}`), text: text && text !== 'Aktivität' ? text : '', minutes }
 })) })
 const boardElement = ref(null)
 const boardViewportWidth = ref(0)
