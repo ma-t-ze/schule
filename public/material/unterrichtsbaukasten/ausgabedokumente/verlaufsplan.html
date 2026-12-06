@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verlaufsplan – Beispiel</title>
+<style>
+@page { size: A4 landscape; margin: 15mm; }
+* { box-sizing: border-box; }
+
+body { margin: 0; color: #000; background: #fff; font: 9pt/1.4 Arial, sans-serif; }
+main { width: 90%; max-width: 267mm; margin: 12mm auto; }
+.scroll { overflow-x: auto; overflow-y: hidden; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { border: 1pt solid #000; padding: 2mm; vertical-align: top; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+thead th { position: relative; text-align: left; vertical-align: middle; font-weight: bold; }
+.meta { margin-bottom: 3mm; }
+.meta col:nth-child(1) { width: 9%; } .meta col:nth-child(2) { width: 6.5%; }
+.meta col:nth-child(3) { width: 4.3%; } .meta col:nth-child(4) { width: 7.3%; }
+.meta col:nth-child(5) { width: 7%; } .meta col:nth-child(6) { width: 8.3%; }
+.meta col:nth-child(7) { width: 6.2%; } .meta col:nth-child(8) { width: 51.4%; }
+.resize-handle { position: absolute; z-index: 1; top: 0; right: -5px; width: 10px; height: 100%; cursor: col-resize; touch-action: none; }
+.resize-handle:focus-visible { outline: 2px solid #176a43; outline-offset: -2px; }
+.hint { color: #555; margin: 0 0 8px; }
+[contenteditable="true"]:focus { outline: 2px solid #441daf; outline-offset: -2px; }
+.controls { margin-bottom: 12px; }
+.controls button { cursor: pointer; background: #441daf; color: #fff; border: 1px solid #441daf; border-radius: 4px; padding: 10px 16px; font: 600 14px/1.2 Arial, sans-serif; }
+.controls button:hover { background: #36158e; border-color: #36158e; }
+.controls button:focus-visible { outline: 2px solid #441daf; outline-offset: 3px; }
+@media print { .resize-handle, .hint, .controls { display: none; } }
+tbody th { text-align: left; font-weight: normal; }
+@media screen and (max-width: 700px) { main { width: 267mm; margin: 12mm; } }
+@media print { main { width: auto; margin: 0; } .scroll { overflow: visible; } tr { break-inside: avoid; } }
+</style>
+</head>
+<body><main>
+<p class="hint">Text durch Anklicken bearbeiten. Spaltenbreite ändern: Spaltengrenze ziehen oder mit den Pfeiltasten verschieben.</p>
+<div class="controls"><button type="button" id="save-widths">Spaltenbreiten speichern</button> <span id="save-status" role="status"></span></div>
+<div class="scroll"><table class="meta" aria-label="Angaben zur Unterrichtsstunde">
+<colgroup><col><col><col><col><col><col><col><col></colgroup>
+<thead><tr><th scope="col">Name</th><th scope="col">Klasse</th><th scope="col">Fach</th><th scope="col">Datum</th><th scope="col">Stunde</th><th scope="col">Ausbilder/-in</th><th scope="col">Mentor</th><th scope="col">Lernziele</th></tr></thead>
+<tbody><tr><td>Matthias&nbsp;Heckel</td><td>3TGG1/2</td><td>GMT</td><td>17.11.2026</td><td>10:35–<br>11:20</td><td>Andreas<br>Lorenschatt</td><td>Steffen<br>Bittmann</td><td>– Die SuS können beschreiben, dass ein Zeichen bzw. eine Zeichengruppe sich von dem dadurch ausgelösten Gedanken unterscheiden kann.<br>– Die SuS können Ähnlichkeit, Konvention und Zusammenhang als Gründe dafür nennen und beschreiben, warum ein Zeichen bestimmte Gedanken auslöst.</td></tr></tbody></table>
+<table aria-label="Unterrichtsverlauf"><colgroup><col style="width:12.5%"><col style="width:21.6%"><col style="width:40.5%"><col style="width:12.7%"><col style="width:12.7%"></colgroup><thead><tr><th class="phase" scope="col">Phase / Zeit</th><th class="students" scope="col">Schüler-Aktivität</th><th class="teacher" scope="col">Lehrer-Aktivität</th><th class="method" scope="col">Methode</th><th class="media" scope="col">Medien</th></tr></thead><tbody>
+<tr><th scope="row"><strong>Einstieg</strong><br>10:35<br>(2 Min.)</th><td>Die SuS hören zu und erfassen das Thema der Stunde.</td><td>Die Lehrkraft stellt einen Bezug zu den vorangegangenen Unterrichtsstunden her und nennt das Thema der heutigen Stunde.</td><td>Lehrervortrag</td><td>Beamer, Präsentation</td></tr>
+<tr><th scope="row"><strong>Erarbeitung</strong><br>10:37<br>(15 Min.)</th><td>Die SuS betrachten drei kurze Werbevideos, analysieren die dargestellten Situationen und erläutern die Ursachen der Missverständnisse.</td><td>Die Lehrkraft zeigt drei Werbevideos, moderiert das anschließende Unterrichtsgespräch und fragt nach den Ursachen der Verwechslungen. Bei Bedarf unterstützt sie die SuS durch gezielte Leitfragen und hält die erarbeiteten Ursachen auf den Folien fest.</td><td>Unterrichtsgespräch</td><td>Beamer, Werbevideos</td></tr>
+<tr><th scope="row"><strong>Gruppenarbeit</strong><br>10:52<br>(15 Min.)</th><td>Die SuS bearbeiten das Arbeitsblatt in Dreiergruppen. Sie ordnen den Szenen Zeichen und Gedanken zu und begründen die Zeichenbeziehung (Ähnlichkeit, Konvention oder Zusammenhang).</td><td>Die Lehrkraft erläutert den Arbeitsauftrag, gibt das Arbeitsblatt aus und unterstützt die Gruppen bei Bedarf.</td><td>Gruppenarbeit (3 Personen)</td><td>Arbeitsblatt</td></tr>
+<tr><th scope="row"><strong>Ergebnissicherung</strong><br>11:07<br>(10 Min.)</th><td>Die SuS stellen ihre Zuordnungen vor, vergleichen die Ergebnisse und begründen die Zeichenbeziehungen. Sie korrigieren oder ergänzen ihre Antworten.</td><td>Die Lehrkraft moderiert die Besprechung des Arbeitsblatts. Gemeinsam mit der Klasse klärt sie die Zuordnungen und die Unterschiede zwischen Ähnlichkeit, Konvention und Zusammenhang.</td><td>Unterrichtsgespräch, Ergebnissicherung</td><td>Arbeitsblatt, Beamer</td></tr>
+<tr><th scope="row"><strong>Abschluss</strong><br>11:17<br>(3 Min.)</th><td>Die SuS hören zu und übertragen die Erkenntnisse auf die Gestaltung verständlicher Botschaften.</td><td>Die Lehrkraft greift das ursprüngliche Stundenthema erneut auf, verdeutlicht den eigentlichen Lerngegenstand und stellt den Bezug zur praktischen Anwendung von Zeichenbeziehungen im Design her.</td><td>Lehrervortrag</td><td>Beamer, Präsentation</td></tr>
+</tbody></table></div></main>
+<script>
+const planId = new URLSearchParams(location.search).get('plan');
+if (planId && /^[a-zA-Z0-9-]{1,100}$/.test(planId)) {
+  const cells = [...document.querySelectorAll('tbody th, tbody td')];
+  const key = `verlaufsplan-texte-${planId}`;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(saved) && saved.length === cells.length && saved.every(value => typeof value === 'string')) cells.forEach((cell, index) => { cell.innerText = saved[index]; });
+  } catch {}
+  cells.forEach(cell => {
+    cell.contentEditable = 'true';
+    cell.setAttribute('aria-label', 'Text bearbeiten');
+    cell.addEventListener('input', () => {
+      try { localStorage.setItem(key, JSON.stringify(cells.map(item => item.innerText))); }
+      catch { document.getElementById('save-status').textContent = 'Text konnte nicht gespeichert werden.'; }
+    });
+  });
+}
+const saveWidths = [];
+document.querySelectorAll('table').forEach((table, tableIndex) => {
+  const columns = [...table.querySelectorAll('col')];
+  const key = `verlaufsplan-spalten-${tableIndex}`;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (Array.isArray(saved) && saved.length === columns.length && saved.every(value => Number.isFinite(value) && value > 0) && Math.abs(saved.reduce((sum, value) => sum + value, 0) - 100) < 1) columns.forEach((col, i) => { col.style.width = `${saved[i]}%`; });
+  } catch {}
+  saveWidths.push(() => {
+    const widths = [...table.querySelectorAll('thead th')].map(cell => cell.getBoundingClientRect().width);
+    const total = widths.reduce((sum, width) => sum + width, 0);
+    localStorage.setItem(key, JSON.stringify(widths.map(width => width / total * 100)));
+  });
+  table.querySelectorAll('thead th').forEach((header, index) => {
+    if (index === columns.length - 1) return;
+    const handle = document.createElement('span');
+    handle.className = 'resize-handle';
+    handle.tabIndex = 0;
+    handle.setAttribute('role', 'separator');
+    handle.setAttribute('aria-orientation', 'vertical');
+    handle.setAttribute('aria-label', `Spaltenbreite nach ${header.textContent.trim()} ändern`);
+    header.append(handle);
+    const resize = delta => {
+      const widths = [...table.querySelectorAll('thead th')].map(cell => cell.getBoundingClientRect().width);
+      const total = widths.reduce((sum, width) => sum + width, 0);
+      const minimum = 24;
+      delta = Math.max(minimum - widths[index], Math.min(delta, widths[index + 1] - minimum));
+      widths[index] += delta; widths[index + 1] -= delta;
+      columns.forEach((col, i) => { col.style.width = `${widths[i] / total * 100}%`; });
+    };
+    handle.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      handle.setPointerCapture(event.pointerId);
+      let previous = event.clientX;
+      const move = event => { resize(event.clientX - previous); previous = event.clientX; };
+      const finish = () => { handle.removeEventListener('pointermove', move); };
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', finish, { once: true });
+      handle.addEventListener('pointercancel', finish, { once: true });
+    });
+    handle.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault(); resize(event.key === 'ArrowLeft' ? -5 : 5);
+    });
+  });
+});
+document.getElementById('save-widths').addEventListener('click', () => {
+  const status = document.getElementById('save-status');
+  try { saveWidths.forEach(save => save()); status.textContent = 'Spaltenbreiten gespeichert.'; }
+  catch { status.textContent = 'Spaltenbreiten konnten nicht gespeichert werden.'; }
+});
+</script>
+<script type="module">
+if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+  import('/@vite/client').catch(() => {});
+}
+</script></body></html>

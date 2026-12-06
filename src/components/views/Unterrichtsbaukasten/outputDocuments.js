@@ -1,6 +1,6 @@
 const directory = '/material/unterrichtsbaukasten/ausgabedokumente'
 export const outputDocuments = [
-  { id: 'verlaufsplan', name: 'Verlaufsplan', href: `${directory}/verlaufsplan.pdf`, source: `public${directory}/verlaufsplan.txt` },
+  { id: 'verlaufsplan', name: 'Verlaufsplan', href: `${directory}/verlaufsplan.html`, source: `public${directory}/verlaufsplan.html` },
   { id: 'langform', name: 'Langform', href: `${directory}/langform.pdf`, source: `public${directory}/langform.txt` },
   { id: 'arbeitsauftrag', name: 'Arbeitsauftrag', href: `${directory}/arbeitsauftrag.pdf`, source: `public${directory}/arbeitsauftrag.txt` }
 ]
@@ -27,7 +27,7 @@ export function ensureStoryMappingPrompt(prompt) {
   return prompt.includes(storyMappingInstruction) ? prompt : `${prompt}\n\n${storyMappingInstruction}`
 }
 export function validOutputDocumentIds(ids) {
-  return Array.isArray(ids) ? [...new Set(ids.filter(id => outputDocuments.some(item => item.id === id)))] : []
+  return Array.isArray(ids) ? [...new Set(ids.filter(id => id === 'phasenuebersicht' || outputDocuments.some(item => item.id === id)))] : []
 }
 export function outputDocumentContext(ids, { review = false } = {}) {
   const selected = outputDocuments.filter(item => validOutputDocumentIds(ids).includes(item.id))

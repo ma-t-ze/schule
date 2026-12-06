@@ -29,6 +29,24 @@ export function taskWidthMinutes(map, task) {
   if (/sicherung|fallende handlung/i.test(title) && !/höhepunkt|erkenntnis/i.test(title)) return 8
   return 6
 }
+// Display widths are adjusted independently of the actual lesson durations.
+export function storyColumnWeights(map, tasks) {
+  const result = tasks.map(task => task ? taskWidthMinutes(map, task) : 6)
+  const entry = tasks.findIndex(task => task && dramaturgyInfo(task.title)?.title === 'Exposition')
+  const work = tasks.findIndex(task => task && dramaturgyInfo(task.title)?.title === 'Steigende Handlung (Erarbeitung)')
+  const insight = tasks.findIndex(task => task && dramaturgyInfo(task.title)?.title === 'Höhepunkt')
+  if (entry >= 0 && work >= 0) {
+    const increase = Math.min(result[entry] * 0.4, Math.max(0, result[work] - 1))
+    result[entry] += increase
+    result[work] -= increase
+  }
+  if (insight >= 0 && work >= 0) {
+    const increase = Math.min(result[insight] * 0.2, Math.max(0, result[work] - 1))
+    result[insight] += increase
+    result[work] -= increase
+  }
+  return result
+}
 export function applyStoryTiming(map, minutes) {
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 720) throw new Error('Bitte eine Unterrichtsdauer zwischen 5 und 720 Minuten wählen.')
   const positions = labels.map(label => {

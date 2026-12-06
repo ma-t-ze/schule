@@ -1,7 +1,8 @@
 import { storyMappingGrid, storyPhaseHeading, storyPhaseContent, storyInline } from './storyMapping.js'
 import { displayDramaturgyTask, dramaturgyInfo } from './dramaturgy.js'
-import { timeForTask, taskWidthMinutes } from './storyTiming.js'
+import { timeForTask } from './storyTiming.js'
 import fontUrl from '../../../assets/fonts/Roboto-Regular.ttf?url'
+import boldFontUrl from '../../../assets/fonts/Roboto-Bold.ttf?url'
 
 function plain(text) {
   const flatten = tokens => tokens.map(token => token.children ? flatten(token.children) : (token.text || '')).join('')
@@ -9,57 +10,73 @@ function plain(text) {
 }
 export function storyPdfData(map) {
   const grid = storyMappingGrid(map)
-  const columns = grid.phases.flatMap(phase => phase.tasks.length ? phase.tasks.map(task => ({ phase: storyPhaseHeading(phase.title), title: displayDramaturgyTask(task.title), number: task.displayNumber, minutes: timeForTask(map, task.title), weight: taskWidthMinutes(map, task), subtasks: task.subtasks.map(subtask => `${subtask.number} ${plain(subtask.text)}`), peak: dramaturgyInfo(task.title)?.title === 'Höhepunkt' })) : [{ phase: storyPhaseHeading(phase.title), title: '', number: '', minutes: null, weight: 6, subtasks: [], peak: false }])
-  return { title: plain(map.title), phases: grid.phases.map(phase => ({ title: storyPhaseHeading(phase.title), text: plain(storyPhaseContent(phase.title)), span: phase.span })), columns }
+  const ownCards = (phase, label) => { try { const row = map.extraRows?.find(item => item.label === label); const items = JSON.parse(row?.values.find(value => value.phase === phase.title)?.text || '[]'); return Array.isArray(items) ? items : [] } catch { return [] } }
+  const ownTasks = phase => ownCards(phase, 'Eigene Taskkarten')
+  const ownActivities = phase => ownCards(phase, 'Eigene Aktivitätskarten')
+  const widthTasks = grid.phases.flatMap(phase => phase.tasks.length ? phase.tasks : [null])
+  const weights = widthTasks.map(() => 1)
+  const columns = []
+  const phases = []
+  let originalIndex = 0
+  for (const phase of grid.phases) {
+    const activities = ownActivities(phase), tasks = ownTasks(phase)
+    const structureRow = map.extraRows?.find(row => row.label === 'Eigene Spaltenstruktur')
+    let structure; try { structure = JSON.parse(structureRow?.values.find(value => value.phase === phase.title)?.text || 'null') } catch { structure = null }
+    if (!Array.isArray(structure) || !structure.length) structure = Array.from({ length: Math.max(1, phase.tasks.length, tasks.length) }, (_, index) => ({ activity: Math.min(index, Math.max(0, phase.tasks.length - 1)), original: index < phase.tasks.length ? index : null }))
+    const count = structure.length
+    const extraRow = map.extraRows?.find(row => row.label === 'Eigene zusätzliche Subtasks')
+    let additional = {}; try { additional = JSON.parse(extraRow?.values.find(value => value.phase === phase.title)?.text || '{}') } catch { /* No additional cards. */ }
+    phases.push({ title: storyPhaseHeading(phase.title), text: plain(storyPhaseContent(phase.title)), span: count })
+    for (let index = 0; index < count; index++) {
+      const item = structure[index], task = item.original == null ? null : phase.tasks[item.original]
+      columns.push({ activityKey: `${phase.phaseIndex}-${item.activity}`, ownActivity: activities[index] === undefined ? 'Aktivität' : activities[index], ownTask: tasks[index] === undefined ? 'Task' : tasks[index], phase: storyPhaseHeading(phase.title), title: task ? displayDramaturgyTask(task.title) : '', number: task?.displayNumber || '', minutes: task ? timeForTask(map, task.title) : null, weight: 1, subtasks: task ? task.subtasks.map(subtask => `${subtask.number} ${plain(subtask.text)}`) : (additional[index] || []).map(plain), peak: task ? dramaturgyInfo(task.title)?.title === 'Höhepunkt' : false })
+    }
+    originalIndex += Math.max(1, phase.tasks.length)
+  }
+  if (columns.length) columns[0].ownActivity = columns[0].ownActivity && columns[0].ownActivity !== 'Aktivität' ? `Exposition: Der Einstieg\n${plain(columns[0].ownActivity)}` : 'Exposition: Der Einstieg'
+  const secondActivity = columns.find(column => column.activityKey !== columns[0]?.activityKey)
+  if (secondActivity) secondActivity.ownActivity = secondActivity.ownActivity && secondActivity.ownActivity !== 'Aktivität' ? `Steigende Handlung: Erarbeitung\n${plain(secondActivity.ownActivity)}` : 'Steigende Handlung: Erarbeitung'
+  const activityKeys = [...new Set(columns.map(column => column.activityKey))]
+  const thirdActivity = columns.find(column => column.activityKey === activityKeys[2])
+  if (thirdActivity) thirdActivity.ownActivity = thirdActivity.ownActivity && thirdActivity.ownActivity !== 'Aktivität' ? `Höhep.: Erkenntnis vgl.\n${plain(thirdActivity.ownActivity)}` : 'Höhep.: Erkenntnis vgl.'
+  const fourthActivity = columns.find(column => column.activityKey === activityKeys[3])
+  if (fourthActivity) fourthActivity.ownActivity = fourthActivity.ownActivity && fourthActivity.ownActivity !== 'Aktivität' ? `Festigung, Lernzielkontrolle\n${plain(fourthActivity.ownActivity)}` : 'Festigung, Lernzielkontrolle'
+  const fifthActivity = columns.find(column => column.activityKey === activityKeys[4])
+  if (fifthActivity) fifthActivity.ownActivity = fifthActivity.ownActivity && fifthActivity.ownActivity !== 'Aktivität' ? `Abschluss & Ausblick\n${plain(fifthActivity.ownActivity)}` : 'Abschluss & Ausblick'
+  return { title: plain(map.title), phases, columns }
 }
 export async function exportLessonStoryMapping(map) {
   const data = storyPdfData(map)
   if (!data.columns.length) throw new Error('Das Storymapping enthält noch keine Aktivitäten.')
-  const [{ jsPDF }, { default: autoTable }, response] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetch(fontUrl)])
-  if (!response.ok) throw new Error('Die Schrift konnte nicht geladen werden.')
+  const [{ jsPDF }, { default: autoTable }, response, boldResponse] = await Promise.all([import('jspdf'), import('jspdf-autotable'), fetch(fontUrl), fetch(boldFontUrl)])
+  if (!response.ok || !boldResponse.ok) throw new Error('Die Schrift konnte nicht geladen werden.')
   const bytes = new Uint8Array(await response.arrayBuffer()); let binary = ''
   for (const byte of bytes) binary += String.fromCharCode(byte)
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
-  pdf.addFileToVFS('Roboto.ttf', btoa(binary)); pdf.addFont('Roboto.ttf', 'Roboto', 'normal'); pdf.setFont('Roboto')
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  pdf.addFileToVFS('Roboto.ttf', btoa(binary)); pdf.addFont('Roboto.ttf', 'Roboto', 'normal')
+  const boldBytes = new Uint8Array(await boldResponse.arrayBuffer()); let boldBinary = ''
+  for (const byte of boldBytes) boldBinary += String.fromCharCode(byte)
+  pdf.addFileToVFS('Roboto-Bold.ttf', btoa(boldBinary)); pdf.addFont('Roboto-Bold.ttf', 'Roboto', 'bold'); pdf.setFont('Roboto')
   pdf.setProperties({ title: `Storymapping · ${data.title}` })
-  pdf.setFontSize(15); pdf.text(pdf.splitTextToSize(data.title || 'Storymapping', 270), 12, 14)
-  const titleHeight = pdf.splitTextToSize(data.title || 'Storymapping', 270).length * 6
-  const maxColumns = 6
-  for (let first = 0; first < data.columns.length; first += maxColumns) {
-    if (first) pdf.addPage()
-    const group = data.columns.slice(first, first + maxColumns)
-    let globalIndex = 0
-    const phaseHeaders = []
-    for (const phase of data.phases) {
-      const from = Math.max(globalIndex, first), to = Math.min(globalIndex + phase.span, first + group.length)
-      if (to > from) phaseHeaders.push({ content: phase.text ? `${phase.title}\n${phase.text}` : phase.title, colSpan: to - from, styles: { fillColor: [168, 202, 128], textColor: [24, 46, 31] } })
-      globalIndex += phase.span
-    }
-    const taskHeaders = group.map(item => ({ content: `${item.number ? `${item.number}. ` : ''}${plain(item.title)}${item.minutes ? `\n${item.minutes} Min.` : ''}`, styles: { fillColor: [145, 201, 223], textColor: [28, 57, 70] } }))
-    const rowCount = Math.max(1, ...group.map(item => item.subtasks.length))
-    const body = Array.from({ length: rowCount }, (_, index) => group.map(item => item.subtasks[index] || ''))
-    const totalWeight = group.reduce((sum, item) => sum + item.weight, 0)
-    const widths = group.map(item => 273 * item.weight / totalWeight)
-    const columnStyles = Object.fromEntries(widths.map((width, index) => [index, { cellWidth: width }]))
-    const commonTable = { margin: { left: 12, right: 12, top: 16, bottom: 14 }, theme: 'grid', columnStyles, styles: { font: 'Roboto', fontStyle: 'normal', fontSize: 8.5, cellPadding: 2.5, overflow: 'linebreak', valign: 'top', textColor: [30, 39, 38], lineColor: [190, 204, 194], fillColor: [255, 246, 198] }, headStyles: { font: 'Roboto', fontStyle: 'normal', fontSize: 9, halign: 'center', valign: 'middle' } }
-    autoTable(pdf, { ...commonTable, startY: first ? 16 : 14 + titleHeight, head: [phaseHeaders, taskHeaders], body, showHead: 'everyPage', rowPageBreak: 'auto' })
-    const peakIndex = group.findIndex(item => item.peak)
-    if (peakIndex >= 0) {
-      let y = pdf.lastAutoTable.finalY + 9
-      if (y + 40 > 194) {
-        pdf.addPage()
-        autoTable(pdf, { ...commonTable, startY: 16, head: [phaseHeaders, taskHeaders], body: [], showHead: 'firstPage' })
-        y = pdf.lastAutoTable.finalY + 9
+  pdf.setFontSize(16)
+  const title = pdf.splitTextToSize(data.title || 'Storymapping', 180)
+  pdf.text(title, 15, 17)
+  const rows = []
+  let activityKey = null, activityNumber = 0, taskNumber = 0
+  for (const column of data.columns) {
+    if (column.activityKey !== activityKey) {
+      activityKey = column.activityKey; activityNumber++; taskNumber = 0
+      if (column.ownActivity != null) {
+        const [heading, ...description] = plain(column.ownActivity).split('\n')
+        rows.push([{ colSpan: 2, content: `${activityNumber}. ${heading}`, styles: { fontStyle: 'bold', fontSize: 13, cellPadding: { top: 8, bottom: 5, left: 0, right: 0 } } }])
+        if (description.length) rows.push([{ content: 'Activity:', styles: { fontStyle: 'bold' } }, { content: description.join('\n') }])
       }
-      const start = 12, end = 285
-      const peak = start + widths.slice(0, peakIndex).reduce((sum, width) => sum + width, 0) + widths[peakIndex] / 2
-      const top = y + 3, bottom = y + 32
-      pdf.setFillColor(232, 243, 248); pdf.setDrawColor(87, 155, 185); pdf.setLineWidth(.7)
-      pdf.path([{ op: 'm', c: [start, bottom] }, { op: 'c', c: [start + (peak-start)*.42, bottom, start + (peak-start)*.72, top, peak, top] }, { op: 'c', c: [peak + (end-peak)*.4, top, peak + (end-peak)*.32, bottom, end, bottom] }, { op: 'l', c: [end, bottom + 1] }, { op: 'l', c: [start, bottom + 1] }, { op: 'h', c: [] }]); pdf.fillStroke()
-      pdf.setFillColor(87, 155, 185); pdf.circle(peak, top, 1.3, 'F'); pdf.setTextColor(34, 52, 59); pdf.setFontSize(8); pdf.text('Höhepunkt', peak, top + 5, { align: 'center' })
     }
+    taskNumber++
+    const number = `${activityNumber}.${taskNumber}`
+    if (column.ownTask != null) rows.push([{ colSpan: 2, content: `Task ${number} – ${plain(column.ownTask)}`, styles: { fontStyle: 'bold', fontSize: 11, cellPadding: { left: 0, right: 0, top: 6, bottom: 2 } } }])
+    column.subtasks.forEach((text, index) => rows.push([{ content: `• Subtask ${number}.${index + 1}:`, styles: { fontStyle: 'bold', cellPadding: { left: 5, right: 1, top: 2, bottom: 2 } } }, { content: text.replace(/^\s*\d+(?:\.\d+)+\.?\s+/, ''), styles: { cellPadding: { left: 1, right: 0, top: 2, bottom: 2 } } }]))
   }
-  const pages = pdf.getNumberOfPages()
-  for (let page = 1; page <= pages; page++) { pdf.setPage(page); pdf.setFontSize(8); pdf.setTextColor(90); pdf.text(`Storymapping · ${page} / ${pages}`, 285, 204, { align: 'right' }) }
+  autoTable(pdf, { startY: 17 + title.length * 7, margin: { left: 15, right: 15, top: 15, bottom: 15 }, theme: 'plain', body: rows, columnStyles: { 0: { cellWidth: 35 }, 1: { cellWidth: 'auto' } }, styles: { font: 'Roboto', fontStyle: 'normal', fontSize: 10, textColor: [38, 38, 38], overflow: 'linebreak', cellPadding: 3 } })
   pdf.save('Storymapping.pdf')
 }

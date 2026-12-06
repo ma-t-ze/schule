@@ -29,7 +29,9 @@ const classes = [
   { name: '3TGG1/2', items: [
     { title: 'Designvorlage Klassenarbeit', url: '/designvorlagen/klassenarbeiten/3tgg1-2', type: 'worksheet' },
     { title: 'Designvorlage A4', url: '/designvorlagen/a4', type: 'worksheet' },
+    { title: 'Beispiel Arbeitsblatt – Designreferenz', url: '/material/3tgg12/beispiel-arbeitsblatt.pdf', type: 'pdf', folder: 'Arbeitsaufträge', subject: 'Designreferenz' },
     { title: 'Klassenarbeit 01', url: '/3tgg12/klassenarbeit-01', type: 'worksheet' },
+    { title: 'Grundlagen der Einpunktperspektive', url: '/3tgg12/grundlagen-einpunktperspektive', type: 'worksheet', subject: 'Räumliche Darstellung' },
     { title: 'Visuelle Kommunikation mit Punkt und Linie', url: '/material/3tgg12/Visuelle_Kommunikation_mit_Punkt_und_Linie.pdf', type: 'pdf' },
     { title: 'Der Punkt und Punktportraits', url: '/material/3tgg12/Der_Punkt_und_Punktportraits.pdf', type: 'pdf' },
     { title: 'Die Linie und Linienportraits', url: '/material/3tgg12/Die_Linie_und_Linienportraits.pdf', type: 'pdf' },
@@ -58,6 +60,7 @@ const selected = ref(null)
 const kind = item => item.type === 'pdf' ? 'PDF' : item.type === 'worksheet' ? 'Arbeitsblatt · PDF-Ausgabe' : 'Anwendung'
 const folders = ['Klassenarbeiten', 'Präsentationen', 'Arbeitsaufträge', 'Interaktiv']
 const folderFor = item => item.folder || (/klassenarbeit/i.test(item.title) ? 'Klassenarbeiten' : item.type === 'app' ? 'Interaktiv' : 'Arbeitsaufträge')
+const isVisualCommunication = (group, folder, item) => group.name === '3TGG1/2' && folder === 'Arbeitsaufträge' && !['Räumliche Darstellung', 'Designreferenz'].includes(item.subject) && !/^Designvorlage/i.test(item.title)
 </script>
 
 <template>
@@ -70,9 +73,15 @@ const folderFor = item => item.folder || (/klassenarbeit/i.test(item.title) ? 'K
           <nav v-if="group.name === '3TGG1/2'" class="assignment-list" aria-label="Klassenseiten"><RouterLink :to="{ name: '3tgg12-admin' }" class="admin-link" target="_blank" rel="noopener noreferrer">3TGG1/2 · Admin</RouterLink><RouterLink :to="{ name: '3tgg12' }" class="admin-link" target="_blank" rel="noopener noreferrer">3TGG1/2 · Schüler</RouterLink></nav>
           <Panel v-for="folder in folders" :key="folder" :header="folder" toggleable collapsed class="class-folder">
             <div class="assignment-list">
-            <button v-for="item in group.items.filter(item => folderFor(item) === folder)" :key="item.url" type="button" :class="{ active: selected?.url === item.url }" :aria-pressed="selected?.url === item.url" @click="selected = item">
+            <button v-for="item in group.items.filter(item => folderFor(item) === folder && item.subject !== 'Räumliche Darstellung' && !isVisualCommunication(group, folder, item))" :key="item.url" type="button" :class="{ active: selected?.url === item.url }" :aria-pressed="selected?.url === item.url" @click="selected = item">
               <span>{{ item.title }}</span><small>{{ kind(item) }}</small>
             </button>
+            <Panel v-if="group.name === '3TGG1/2' && folder === 'Arbeitsaufträge'" header="Visuelle Kommunikation" toggleable collapsed class="subject-folder">
+              <div class="assignment-list">
+                <button v-for="item in group.items.filter(item => folderFor(item) === folder && isVisualCommunication(group, folder, item))" :key="item.url" type="button" :class="{ active: selected?.url === item.url }" :aria-pressed="selected?.url === item.url" @click="selected = item"><span>{{ item.title }}</span><small>{{ kind(item) }}</small></button>
+              </div>
+            </Panel>
+            <Panel v-if="group.name === '3TGG1/2' && folder === 'Arbeitsaufträge'" header="Räumliche Darstellung" toggleable collapsed class="subject-folder"><div class="assignment-list"><button v-for="item in group.items.filter(item => item.subject === 'Räumliche Darstellung')" :key="item.url" type="button" :class="{ active: selected?.url === item.url }" :aria-pressed="selected?.url === item.url" @click="selected = item"><span>{{ item.title }}</span><small>{{ kind(item) }}</small></button></div></Panel>
             <p v-if="!group.items.some(item => folderFor(item) === folder)" class="empty-class">Noch keine Einträge hinterlegt.</p>
             </div>
           </Panel>
@@ -110,7 +119,7 @@ header { margin: 28px 0; } h1 { margin: 4px 0; font-size: clamp(2rem, 3vw, 3rem)
 .class-folder :deep(.p-panel-header) { padding: 8px 0; }
 .class-folder :deep(.p-panel-title) { font-size: 16px; }
 .class-folder :deep(.p-panel-content) { padding: 0; }
-.class-folder .assignment-list { padding: 0 0 8px 18px; }
+.class-folder .assignment-list { padding: 0 0 8px 18px; }.subject-folder { border-top: 1px solid var(--school-border); }.subject-folder :deep(.p-panel-header) { padding: 8px 0; }.subject-folder .assignment-list { padding: 0 0 8px 18px; }
 .assignment-list .admin-link { display: block; padding: 6px 0; font-size: 16px; line-height: 1.5; }
 .assignment-list button { display: block; text-align: left; border: 0; background: transparent; padding: 6px 0; color: var(--school-primary); cursor: pointer; font: inherit; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
 .assignment-list button:hover { text-decoration: underline; text-underline-offset: 4px; } .assignment-list button.active { font-weight: 600; }

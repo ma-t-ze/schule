@@ -14,11 +14,11 @@ import { classes, learningArrangements } from './planning.js'
 import StoryText from './StoryText.vue'
 import StoryCard from './StoryCard.vue'
 import { displayDramaturgyTask, dramaturgyInfo } from './dramaturgy.js'
-import { applyStoryTiming, isTimingRow, timeForTask, taskWidthMinutes } from './storyTiming.js'
+import { applyStoryTiming, isTimingRow, timeForTask } from './storyTiming.js'
 import { parseStoryMapping, storyMappingGrid, storyPhaseHeading, storyPhaseContent } from './storyMapping.js'
 import { phaseDetails, serializeStoryMapping, changeStoryCard, addStoryCard, deleteStoryCard, moveStoryCard } from './storyMappingEditor.js'
-const props = defineProps({ text: { type: String, default: '' }, expanded: Boolean, readonly: Boolean, history: { type: Array, default: null }, entryIds: { type: Array, default: () => [] }, entryGuidance: { type: String, default: '' }, taskGuidance: { type: Object, default: () => ({}) }, classIds: { type: Array, default: () => [] }, arrangement: { type: String, default: '' }, arrangementDescriptions: { type: Object, default: () => ({}) }, outputDocumentIds: { type: Array, default: () => [] } })
-const emit = defineEmits(['update:text', 'update:entryIds', 'update:entryGuidance', 'adjust-entry', 'update:taskGuidance', 'adjust-task', 'update:classIds', 'update:arrangement', 'update:outputDocumentIds', 'create-document'])
+const props = defineProps({ text: { type: String, default: '' }, expanded: Boolean, readonly: Boolean, history: { type: Array, default: null }, entryIds: { type: Array, default: () => [] }, entryGuidance: { type: String, default: '' }, taskGuidance: { type: Object, default: () => ({}) }, classIds: { type: Array, default: () => [] }, arrangement: { type: String, default: '' }, arrangementDescriptions: { type: Object, default: () => ({}) } })
+const emit = defineEmits(['update:text', 'update:entryIds', 'update:entryGuidance', 'adjust-entry', 'update:taskGuidance', 'adjust-task', 'update:classIds', 'update:arrangement'])
 const map = computed(() => parseStoryMapping(props.text))
 const grid = computed(() => storyMappingGrid(map.value))
 const exportBusy = ref(false)
@@ -30,27 +30,87 @@ async function exportPdf() {
   catch (error) { exportError.value = error.message || 'Das Storymapping konnte nicht exportiert werden.' }
   finally { exportBusy.value = false }
 }
-defineExpose({ exportPdf })
+const timingTitles = ['Exposition', 'Steigende Handlung (Erarbeitung)', 'Höhepunkt', 'Sicherung', 'Katastrophe / Lösung']
+function timingLabel(index) { return timingTitles[index] || `Phase ${index + 1}` }
+function setPhaseMinutes(index, value) {
+  const minutes = Number(value)
+  if (value !== '' && (!Number.isInteger(minutes) || minutes < 1 || minutes > 720)) return false
+  const slot = ownTaskSlots.value.filter(isActivityStart)[index]
+  if (!slot || props.readonly) return false
+  const next = structuredClone(map.value)
+  const label = `Unterrichtsdauer · ${timingLabel(index)}`
+  next.extraRows = next.extraRows.filter(row => row.label !== label)
+  if (value !== '') next.extraRows.push({ label, values: [{ phase: next.phases[slot.phase].title, text: String(minutes) }] })
+  commit(next)
+  return true
+}
+function setPhaseText(index, value) {
+  const slot = ownTaskSlots.value.filter(isActivityStart)[index]
+  if (!slot || props.readonly) return false
+  setOwnTask(slot, value, 'activity')
+  return true
+}
+function setPhaseHeading(index, value) {
+  const slot = ownTaskSlots.value.filter(isActivityStart)[index]
+  if (!slot || props.readonly) return false
+  const next = structuredClone(map.value)
+  const label = `Phasenüberschrift · ${index + 1}`
+  next.extraRows = next.extraRows.filter(row => row.label !== label)
+  next.extraRows.push({ label, values: [{ phase: next.phases[slot.phase].title, text: JSON.stringify(value) }] })
+  commit(next)
+  return true
+}
+defineExpose({ exportPdf, setPhaseMinutes, setPhaseText, setPhaseHeading, phaseOverview: computed(() => ownTaskSlots.value.filter(isActivityStart).map(slot => {
+  const heading = ['Exposition: Der Einstieg', 'Steigende Handlung: Erarbeitung', 'Höhep.: Erkenntnis vgl.', 'Festigung, Lernzielkontrolle', 'Abschluss & Ausblick'][activityOrdinal(slot)]
+  const text = ownTaskText(slot, 'activity')
+  const ordinal = activityOrdinal(slot)
+  const stored = map.value.extraRows.find(row => row.label === `Unterrichtsdauer · ${timingLabel(ordinal)}`)?.values?.[0]?.text
+  const minutes = Number(stored) > 0 ? Number(stored) : null
+  let customHeading
+  try { customHeading = JSON.parse(map.value.extraRows.find(row => row.label === `Phasenüberschrift · ${ordinal + 1}`)?.values?.[0]?.text) } catch { /* No custom heading. */ }
+  return { heading: typeof customHeading === 'string' ? customHeading : (heading || (text && text !== 'Aktivität' ? text : 'Aktivität')), text: heading && text && text !== 'Aktivität' ? text : '', minutes }
+})) })
 const boardElement = ref(null)
+const boardViewportWidth = ref(0)
+const scrollPosition = ref(0)
+const scrollMaximum = ref(0)
+function updateScrollMetrics() {
+  const board = boardElement.value
+  if (!board) return
+  boardViewportWidth.value = board.clientWidth
+  scrollMaximum.value = Math.max(0, board.scrollWidth - board.clientWidth)
+  scrollPosition.value = board.scrollLeft
+}
+function syncBoardScroll(event) { scrollPosition.value = event.currentTarget.scrollLeft }
+function setBoardScroll(event) { if (boardElement.value) boardElement.value.scrollLeft = Number(event.target.value) }
+
 const taskHeaderHeight = ref(0)
+const exampleColumnWidth = ref(180)
 let headerObserver
 watch(grid, async () => {
   await nextTick()
   headerObserver?.disconnect()
-  const headers = [...(boardElement.value?.querySelectorAll('.task-card .card-header-inner') || [])]
-  const measure = () => { taskHeaderHeight.value = Math.max(0, ...headers.map(header => header.getBoundingClientRect().height)) }
+  const headers = [...(boardElement.value?.querySelectorAll('.example-task-card .card-header-inner') || [])]
+  const measure = () => {
+    taskHeaderHeight.value = Math.max(0, ...headers.map(header => header.getBoundingClientRect().height))
+    updateScrollMetrics()
+    const exampleCard = boardElement.value?.querySelector('.example-task-card')
+    if (exampleCard) exampleColumnWidth.value = Math.max(180, exampleCard.getBoundingClientRect().width)
+  }
   measure()
   if (typeof ResizeObserver !== 'undefined') {
     headerObserver = new ResizeObserver(measure)
     headers.forEach(header => headerObserver.observe(header))
+    if (boardElement.value) headerObserver.observe(boardElement.value)
+    const exampleCard = boardElement.value?.querySelector('.example-task-card')
+    if (exampleCard) headerObserver.observe(exampleCard)
   }
 }, { immediate: true, flush: 'post' })
 onBeforeUnmount(() => headerObserver?.disconnect())
 const timeline = computed(() => {
   const tasks = grid.value.phases.flatMap(phase => phase.tasks.map(task => ({ ...task, phase: storyPhaseHeading(phase.title), minutes: timeForTask(map.value, task.title) })))
-  const weights = grid.value.phases.flatMap(phase => phase.tasks.length ? phase.tasks.map(task => taskWidthMinutes(map.value, task)) : [6])
-  const minimum = Math.min(...weights)
-  const columns = weights.map(weight => 120 * weight / minimum)
+  const widthTasks = grid.value.phases.flatMap(phase => phase.tasks.length ? phase.tasks : [null])
+  const columns = widthTasks.map(() => 180)
   const total = columns.reduce((sum, width) => sum + width, 0) + Math.max(0, columns.length - 1) * 16
   const peakIndex = tasks.findIndex(task => dramaturgyInfo(task.title)?.title === 'Höhepunkt')
   const peak = peakIndex < 0 ? total * 0.6 : columns.slice(0, peakIndex).reduce((sum, width) => sum + width, 0) + peakIndex * 16 + columns[peakIndex] / 2
@@ -63,12 +123,11 @@ function showArrangementInfo(name) { activeArrangement.value = name; arrangement
 const entryInfoOpen = ref(false)
 const selectedClasses = computed({ get: () => props.classIds, set: value => emit('update:classIds', value) })
 const selectedEntries = computed({ get: () => props.entryIds, set: value => emit('update:entryIds', value) })
-const selectedOutputDocuments = computed({ get: () => props.outputDocumentIds, set: value => emit('update:outputDocumentIds', value) })
 function showEntryInfo(item) { activeEntry.value = item; entryInfoOpen.value = true }
 const durationDialog = ref(false)
 const durationMinutes = ref(null)
 const durationError = ref('')
-const visibleExtraRows = computed(() => (map.value?.extraRows || []).filter(row => !isTimingRow(row)))
+const visibleExtraRows = computed(() => (map.value?.extraRows || []).filter(row => !isTimingRow(row) && !row.label.startsWith('Phasenüberschrift · ') && !['Eigene Taskkarten', 'Eigene Aktivitätskarten', 'Eigene zusätzliche Subtasks', 'Eigene Spaltenstruktur'].includes(row.label)))
 watch(() => props.text, () => {
   const timingRows = (map.value?.extraRows || []).filter(isTimingRow)
   if (timingRows.length !== 5) { durationMinutes.value = null; return }
@@ -114,6 +173,137 @@ function commit(next) {
   forwardText(text)
 }
 function undo() { if (!props.readonly && historyStack.value.length) forwardText(historyStack.value.pop()) }
+function formatCardHeading(target, inputId) {
+  const field = document.getElementById(inputId)
+  const text = target.text || ''
+  let start = field?.selectionStart ?? 0, end = field?.selectionEnd ?? 0
+  if (start === end) { start = 0; const newline = text.indexOf('\n'); end = newline < 0 ? text.length : newline }
+  if (start === end) { target.text = text + '**Überschrift**\n'; nextTick(() => field?.focus()); return }
+  const selected = text.slice(start, end)
+  target.text = text.slice(0, start) + (selected.startsWith('**') && selected.endsWith('**') ? selected.slice(2, -2) : `**${selected}**`) + text.slice(end)
+  nextTick(() => field?.focus())
+}
+const ownTaskEditor = reactive({ open: false, mode: 'edit', index: 0, target: 0, text: '', kind: 'task' })
+const extraSubtaskEditor = reactive({ open: false, phase: 0, task: 0, index: -1, text: '' })
+const columnToDelete = ref(null)
+const ownTaskDrag = ref(null)
+function columnStructure(phaseIndex, source = map.value) {
+  const phase = source.phases[phaseIndex]
+  const count = Math.max(1, phase.tasks.length)
+  const row = source.extraRows?.find(item => item.label === 'Eigene Spaltenstruktur')
+  try {
+    const saved = JSON.parse(row?.values.find(item => item.phase === phase.title)?.text || 'null')
+    if (Array.isArray(saved) && saved.length && saved.every(item => Number.isInteger(item.activity))) return saved
+  } catch { /* Older drafts have no explicit structure. */ }
+  const length = Math.max(count, ownTasksForPhase(phaseIndex, source).length)
+  return Array.from({ length }, (_, index) => ({ activity: Math.min(index, count - 1), original: index < phase.tasks.length ? index : null }))
+}
+const ownTaskSlots = computed(() => {
+  let column = 1
+  return grid.value.phases.flatMap(phase => columnStructure(phase.phaseIndex).map((item, task) => ({ phase: phase.phaseIndex, task, activity: item.activity, column: column++, original: item.original == null ? null : phase.tasks[item.original] || null })))
+})
+function activityGroup(slot) { return ownTaskSlots.value.filter(item => item.phase === slot.phase && item.activity === slot.activity) }
+function isActivityStart(slot) { return activityGroup(slot)[0]?.column === slot.column }
+function activityOrdinal(slot) { return ownTaskSlots.value.filter(item => isActivityStart(item) && item.column < slot.column).length }
+function lowerTaskNumber(slot) { return `${activityOrdinal(slot) + 1}.${activityGroup(slot).findIndex(item => item.column === slot.column) + 1}` }
+const lowerColumns = computed(() => ownTaskSlots.value.map(() => exampleColumnWidth.value))
+watch(lowerColumns, async () => { await nextTick(); updateScrollMetrics() }, { flush: 'post' })
+function setOwnRow(next, label, phase, data) {
+  let row = next.extraRows.find(item => item.label === label)
+  if (!row) { row = { label, values: [] }; next.extraRows.push(row) }
+  let entry = row.values.find(item => item.phase === phase.title)
+  if (!entry) { entry = { phase: phase.title, text: '' }; row.values.push(entry) }
+  entry.text = JSON.stringify(data)
+}
+function changeColumn(slot, remove) {
+  if (!slot || props.readonly || (remove && slot.original)) return
+  const next = JSON.parse(JSON.stringify(map.value)), phase = next.phases[slot.phase]
+  const structure = columnStructure(slot.phase).map(item => ({ ...item }))
+  const at = remove ? slot.task : structure.reduce((last, item, index) => item.activity === slot.activity ? index : last, slot.task) + 1
+  const entries = ownTasksForPhase(slot.phase).slice(), activities = ownTasksForPhase(slot.phase, map.value, 'activity').slice()
+  while (entries.length < structure.length) entries.push('Task')
+  while (activities.length < structure.length) activities.push('Aktivität')
+  if (remove) { structure.splice(at, 1); entries.splice(at, 1); activities.splice(at, 1) }
+  else { structure.splice(at, 0, { activity: slot.activity, original: null }); entries.splice(at, 0, 'Task'); activities.splice(at, 0, 'Aktivität') }
+  setOwnRow(next, 'Eigene Spaltenstruktur', phase, structure)
+  setOwnRow(next, 'Eigene Taskkarten', phase, entries)
+  setOwnRow(next, 'Eigene Aktivitätskarten', phase, activities)
+  const entry = next.extraRows.find(row => row.label === 'Eigene zusätzliche Subtasks')?.values.find(value => value.phase === phase.title)
+  if (entry) {
+    try { const values = JSON.parse(entry.text), shifted = {}; for (const [key, value] of Object.entries(values)) { const index = Number(key); if (!remove || index !== at) shifted[remove ? (index > at ? index - 1 : index) : (index >= at ? index + 1 : index)] = value } entry.text = JSON.stringify(shifted) } catch { /* Preserve unrelated data. */ }
+  }
+  commit(next); columnToDelete.value = null
+}
+function removeOwnColumn(slot) { changeColumn(slot, true) }
+function addOwnColumn(slot) { changeColumn(slot, false) }
+
+function extraSubtasks(slot) {
+  const row = map.value.extraRows?.find(item => item.label === 'Eigene zusätzliche Subtasks')
+  try { const values = JSON.parse(row?.values.find(item => item.phase === map.value.phases[slot.phase].title)?.text || '{}'); return Array.isArray(values[slot.task]) ? values[slot.task] : [] } catch { return [] }
+}
+function saveExtraSubtask() {
+  if (!extraSubtaskEditor.text.trim()) return
+  const next = JSON.parse(JSON.stringify(map.value)), phase = next.phases[extraSubtaskEditor.phase]
+  let row = next.extraRows.find(item => item.label === 'Eigene zusätzliche Subtasks')
+  if (!row) { row = { label: 'Eigene zusätzliche Subtasks', values: [] }; next.extraRows.push(row) }
+  let entry = row.values.find(item => item.phase === phase.title)
+  if (!entry) { entry = { phase: phase.title, text: '{}' }; row.values.push(entry) }
+  let values; try { values = JSON.parse(entry.text) } catch { values = {} }
+  const items = Array.isArray(values[extraSubtaskEditor.task]) ? values[extraSubtaskEditor.task] : []
+  if (extraSubtaskEditor.index < 0) items.push(extraSubtaskEditor.text.trim()); else items[extraSubtaskEditor.index] = extraSubtaskEditor.text.trim()
+  values[extraSubtaskEditor.task] = items; entry.text = JSON.stringify(values); commit(next); extraSubtaskEditor.open = false
+}
+function removeExtraSubtask(slot, index) {
+  const next = JSON.parse(JSON.stringify(map.value)), row = next.extraRows.find(item => item.label === 'Eigene zusätzliche Subtasks')
+  const entry = row?.values.find(item => item.phase === next.phases[slot.phase].title)
+  if (!entry) return
+  const values = JSON.parse(entry.text); values[slot.task].splice(index, 1); entry.text = JSON.stringify(values); commit(next)
+}
+function openExtraSubtask(slot, index = -1) { Object.assign(extraSubtaskEditor, { open: true, phase: slot.phase, task: slot.task, index, text: index < 0 ? '' : extraSubtasks(slot)[index] }) }
+
+function ownTasksForPhase(phaseIndex, source = map.value, kind = 'task') {
+  const phase = source.phases[phaseIndex]
+  const value = source.extraRows?.find(row => row.label === (kind === 'activity' ? 'Eigene Aktivitätskarten' : 'Eigene Taskkarten'))?.values.find(item => item.phase === phase.title)?.text
+  try { const parsed = JSON.parse(value || '[]'); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
+}
+function ownTaskText(slot, kind = 'task') { const value = ownTasksForPhase(slot.phase, map.value, kind)[slot.task]; return value === undefined ? (kind === 'activity' ? 'Aktivität' : 'Task') : value }
+function saveOwnTaskValues(changes, kind = 'task') {
+  const rowLabel = kind === 'activity' ? 'Eigene Aktivitätskarten' : 'Eigene Taskkarten'
+  const next = JSON.parse(JSON.stringify(map.value))
+  let row = next.extraRows.find(item => item.label === rowLabel)
+  if (!row) { row = { label: rowLabel, values: [] }; next.extraRows.push(row) }
+  for (const [phaseIndex, values] of Object.entries(changes)) {
+    const title = next.phases[Number(phaseIndex)].title
+    const entry = row.values.find(item => item.phase === title)
+    if (entry) entry.text = JSON.stringify(values)
+    else row.values.push({ phase: title, text: JSON.stringify(values) })
+  }
+  commit(next)
+}
+function setOwnTask(slot, value, kind = 'task') { const values = ownTasksForPhase(slot.phase, map.value, kind).slice(); values[slot.task] = value; saveOwnTaskValues({ [slot.phase]: values }, kind) }
+function openOwnTask(index, mode, kind = 'task') { const slot = ownTaskSlots.value[index]; Object.assign(ownTaskEditor, { open: true, mode, kind, index, target: index, text: kind === 'activity' && activityOrdinal(slot) < 5 && ownTaskText(slot, kind) === 'Aktivität' ? '' : (ownTaskText(slot, kind) || '') }) }
+function moveOwnTask(from, to, after = false, kind = 'task') {
+  if (from == null || props.readonly) return
+  const slots = ownTaskSlots.value
+  if (!slots[from] || !slots[to]) return
+  const ordered = slots.map(slot => ownTaskText(slot, kind))
+  const [moved] = ordered.splice(from, 1)
+  const insertAt = to + (after ? 1 : 0) - (from < to + (after ? 1 : 0) ? 1 : 0)
+  ordered.splice(insertAt, 0, moved)
+  const changes = {}
+  slots.forEach((slot, index) => {
+    if (!changes[slot.phase]) changes[slot.phase] = ownTasksForPhase(slot.phase, map.value, kind).slice()
+    changes[slot.phase][slot.task] = ordered[index]
+  })
+  saveOwnTaskValues(changes, kind)
+}
+function saveOwnTask() {
+  if (ownTaskEditor.mode === 'move') moveOwnTask(ownTaskEditor.index, Number(ownTaskEditor.target), false, ownTaskEditor.kind)
+  else if (ownTaskEditor.text.trim()) setOwnTask(ownTaskSlots.value[ownTaskEditor.index], ownTaskEditor.text.trim(), ownTaskEditor.kind)
+  else return
+  ownTaskEditor.open = false
+}
+
 const editor = reactive({ open: false, mode: 'edit', kind: 'task', address: null, phase: 0, task: 0, position: 0, name: '', minutes: null, text: '', source: '', error: '' })
 const kindOptions = computed(() => [
   { id: 'phase', label: 'Aktivität', disabled: false },
@@ -163,6 +353,19 @@ function saveEditor() {
 }
 function remove(address) { if (!props.readonly) commit(deleteStoryCard(map.value, address)) }
 const dragging = ref(null)
+const dropPreview = ref(null)
+function sameAddress(a, b) { return a && b && a.kind === b.kind && a.phase === b.phase && a.task === b.task && a.subtask === b.subtask && a.index === b.index }
+function previewDrag(event, target) {
+  const source = dragging.value
+  if (!source || source.kind !== target.kind || sameAddress(source, target)) { dropPreview.value = null; event.dataTransfer.dropEffect = 'none'; return }
+  const rect = event.currentTarget.getBoundingClientRect()
+  const after = target.kind === 'subtask' ? event.clientY > rect.top + rect.height / 2 : event.clientX > rect.left + rect.width / 2
+  dropPreview.value = { ...target, after }
+  event.dataTransfer.dropEffect = 'move'
+}
+function previewPosition(target) { return sameAddress(dropPreview.value, target) ? (dropPreview.value.after ? 'after' : 'before') : null }
+function endDrag() { dragging.value = null; dropPreview.value = null; ownTaskDrag.value = null }
+
 function startDrag(event, address) {
   if (props.readonly) return
   dragging.value = { ...address, source: props.text }
@@ -172,17 +375,19 @@ function startDrag(event, address) {
 }
 function dropCard(target) {
   const source = dragging.value
-  dragging.value = null
-  if (!source || props.readonly || source.source !== props.text) return
+  const preview = dropPreview.value
+  endDrag()
+  if (!source || !preview || !sameAddress(preview, target) || source.kind !== target.kind || props.readonly || source.source !== props.text) return
+  const after = preview.after ? 1 : 0
   let destination
   if (source.kind === 'phase') {
-    destination = { position: target.phase - (source.phase < target.phase ? 1 : 0) }
+    destination = { position: target.phase + after - (source.phase < target.phase + after ? 1 : 0) }
   } else if (source.kind === 'task') {
-    const targetIndex = target.kind === 'phase' ? map.value.phases[target.phase].tasks.length : target.task
+    const targetIndex = target.kind === 'phase' ? map.value.phases[target.phase].tasks.length : target.task + after
     destination = { phase: target.phase, position: targetIndex - (source.phase === target.phase && source.task < targetIndex ? 1 : 0) }
   } else {
     if (target.kind === 'phase') return
-    const targetIndex = target.kind === 'task' ? map.value.phases[target.phase].tasks[target.task].subtasks.length : target.subtask
+    const targetIndex = target.kind === 'task' ? map.value.phases[target.phase].tasks[target.task].subtasks.length : target.subtask + after
     destination = { phase: target.phase, task: target.task, position: targetIndex - (source.phase === target.phase && source.task === target.task && source.subtask < targetIndex ? 1 : 0) }
   }
   commit(moveStoryCard(map.value, source, destination))
@@ -190,20 +395,20 @@ function dropCard(target) {
 </script>
 <template>
   <section v-if="map" class="story-mapping" aria-label="Unterricht als Storymapping">
-    <header class="story-header"><div class="story-title-area"><div class="story-title-row"><h3><StoryText :text="map.title" /></h3><div class="class-selection"><Panel :header="classes.filter(item => selectedClasses.includes(item.id)).map(item => item.label).join(', ') || 'Klasse'" toggleable collapsed><div v-for="item in classes" :key="item.id" class="entry-option"><Checkbox v-model="selectedClasses" :input-id="`story-class-${item.id}`" :value="item.id" :disabled="readonly" /><label :for="`story-class-${item.id}`">{{ item.label }}</label></div></Panel></div></div><p v-for="(line, index) in map.summary" :key="index"><StoryText :text="line" /></p></div><div class="board-actions"><Button v-if="!readonly" label="Titel bearbeiten" text size="small" @click="editTitle" /></div></header>
+    <header class="story-header"><div class="story-title-area"><div class="story-title-row"></div><p v-for="(line, index) in map.summary" :key="index"><StoryText :text="line" /></p></div></header>
     <div class="legend"><span class="legend-activity">Aktivität · Unterrichtsphase</span><span class="legend-task">Task · Aufgabe</span><span class="legend-subtask">Subtask · Handlungsschritt</span></div>
     <p v-if="exportError" class="editor-error" role="alert">{{ exportError }}</p>
-    <div class="duration-actions"><Button :label="durationMinutes ? `Unterrichtsdauer · ${durationMinutes} Min.` : 'Unterrichtsdauer'" outlined size="small" aria-haspopup="dialog" :disabled="readonly" @click="durationDialog = true" /><Button label="Auf Storymapping anwenden" size="small" :disabled="readonly || !durationMinutes" @click="applyDuration" /></div>
+    <h3 class="example-heading">Beispiel</h3>
     <p v-if="durationError" class="editor-error" role="alert">{{ durationError }}</p>
     <Dialog v-model:visible="durationDialog" header="Unterrichtsdauer" modal dismissable-mask :style="{ width: 'min(460px, calc(100vw - 32px))' }"><fieldset class="duration-choices"><legend>Dauer in Minuten</legend><div v-for="minutes in [45, 90, 135, 180]" :key="minutes" class="duration-choice"><RadioButton v-model="durationMinutes" :input-id="`story-duration-${minutes}`" name="story-duration" :value="minutes" /><label :for="`story-duration-${minutes}`">{{ minutes }} Minuten</label></div></fieldset><template #footer><Button label="Fertig" @click="durationDialog = false" /></template></Dialog>
-    <div v-if="grid.columnCount" ref="boardElement" class="board-scroll" :style="{ '--task-header-height': `${taskHeaderHeight}px` }" tabindex="0" role="region" aria-label="Storymapping von links nach rechts">
+    <div v-if="grid.columnCount" ref="boardElement" class="board-scroll" @scroll="syncBoardScroll" :style="{ '--task-header-height': `${taskHeaderHeight}px` }" tabindex="0" role="region" aria-label="Storymapping von links nach rechts">
       <div class="phase-track" :style="{ gridTemplateColumns: timeline.columns.map(width => `minmax(${width}px, ${width}fr)`).join(' '), minWidth: `${timeline.total}px` }">
         <section v-for="phase in grid.phases" :key="phase.id" class="story-phase">
           <div class="phase-heading-cell" :style="{ gridColumn: `${phase.start} / span ${phase.span}`, gridRow: 1 }"><h4 class="phase-label">{{ storyPhaseHeading(phase.title) }}</h4></div>
-          <StoryCard kind="activity" :text="storyPhaseContent(phase.title) || storyPhaseHeading(phase.title)" :label="`Aktivität ${phase.phaseIndex + 1}`" :readonly="readonly" :style="{ gridColumn: `${phase.start} / span ${phase.span}`, gridRow: 2 }" @edit="openEditor('edit', { kind: 'phase', phase: phase.phaseIndex })" @move="openEditor('move', { kind: 'phase', phase: phase.phaseIndex })" @delete="remove({ kind: 'phase', phase: phase.phaseIndex })" @drag-start="startDrag($event, { kind: 'phase', phase: phase.phaseIndex })" @drag-end="dragging = null" @drop="dropCard({ kind: 'phase', phase: phase.phaseIndex })" />
+          <StoryCard kind="activity" :text="storyPhaseContent(phase.title) || storyPhaseHeading(phase.title)" :label="`Aktivität ${phase.phaseIndex + 1}`" :readonly="readonly" :style="{ gridColumn: `${phase.start} / span ${phase.span}`, gridRow: 2 }" @edit="openEditor('edit', { kind: 'phase', phase: phase.phaseIndex })" @move="openEditor('move', { kind: 'phase', phase: phase.phaseIndex })" @delete="remove({ kind: 'phase', phase: phase.phaseIndex })" @drag-start="startDrag($event, { kind: 'phase', phase: phase.phaseIndex })" :drop-position="previewPosition({ kind: 'phase', phase: phase.phaseIndex })" :dragging="sameAddress(dragging, { kind: 'phase', phase: phase.phaseIndex })" @drag-over="previewDrag($event, { kind: 'phase', phase: phase.phaseIndex })" @drag-end="endDrag" @drop="dropCard({ kind: 'phase', phase: phase.phaseIndex })" />
           <div v-if="!phase.tasks.length" class="empty-task" :style="{ gridColumn: phase.start, gridRow: 3 }"><Button v-if="!readonly" label="Task hinzufügen" text @click="openEditor('add', { kind: 'task', phase: phase.phaseIndex })" /></div>
           <div class="task-track"><section v-for="task in phase.tasks" :key="task.id" class="story-task">
-            <StoryCard kind="task" :text="displayDramaturgyTask(task.title)" :number="task.displayNumber" :minutes="timeForTask(map, task.title)" :label="`Task ${task.displayNumber}`" :readonly="readonly" :style="{ gridColumn: task.column, gridRow: 3 }" @edit="openEditor('edit', { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @move="openEditor('move', { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @delete="remove({ kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @drag-start="startDrag($event, { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @drag-end="dragging = null" @drop="dropCard({ kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" />
+            <StoryCard class="example-task-card" kind="task" :text="displayDramaturgyTask(task.title)" :number="task.displayNumber" :minutes="timeForTask(map, task.title)" :label="`Task ${task.displayNumber}`" :readonly="readonly" :style="{ gridColumn: task.column, gridRow: 3 }" @edit="openEditor('edit', { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @move="openEditor('move', { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @delete="remove({ kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @drag-start="startDrag($event, { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" :drop-position="previewPosition({ kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" :dragging="sameAddress(dragging, { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @drag-over="previewDrag($event, { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @drag-end="endDrag" @drop="dropCard({ kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" />
             <div v-if="dramaturgyInfo(task.title)?.title === 'Exposition'" class="entry-selection" :style="{ gridColumn: task.column, gridRow: 4 }">
               <Panel header="Einstieg" toggleable collapsed>
                 <div v-for="item in entryTemplates" :key="item.id" class="entry-option"><Checkbox v-model="selectedEntries" :input-id="`story-entry-${item.id}`" :value="item.id" :disabled="readonly" /><Button :label="item.label" text class="entry-info" aria-haspopup="dialog" @click="showEntryInfo(item)" /></div>
@@ -218,8 +423,7 @@ function dropCard(target) {
               <p class="entry-caption">{{ arrangement || 'Noch kein Arrangement ausgewählt' }}</p>
 
             </div>
-            <div class="subtask-stack"><StoryCard v-for="subtask in task.subtasks" :key="subtask.number" kind="subtask" :text="subtask.text" :number="subtask.number" :label="`Subtask ${subtask.number}`" :readonly="readonly" :style="{ gridColumn: task.column, gridRow: subtask.row + 2 }" @edit="openEditor('edit', { kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" @move="openEditor('move', { kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" @delete="remove({ kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" @drag-start="startDrag($event, { kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" @drag-end="dragging = null" @drop="dropCard({ kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex, subtask: subtask.subtaskIndex })" /></div>
-            <button v-if="!readonly" type="button" class="add-subtask" :style="{ gridColumn: task.column, gridRow: task.subtasks.length + 7 }" :aria-label="`Subtask zu Task ${task.displayNumber} hinzufügen`" @click="openEditor('add', { kind: 'subtask', phase: phase.phaseIndex, task: task.taskIndex })">+ Subtask hinzufügen</button>
+
           </section></div>
         </section>
         <div class="timeline-curve" role="img" aria-label="Spannungsbogen mit Höhepunkt bei der Erkenntnis">
@@ -231,14 +435,42 @@ function dropCard(target) {
           <span :style="{ left: `${timeline.peak / timeline.total * 100}%` }">Höhepunkt</span>
         </div>
       </div>
+      <div class="curve-scrollbar" :style="{ width: `${boardViewportWidth}px` }"><input type="range" min="0" :max="Math.max(1, scrollMaximum)" :value="scrollPosition" :disabled="scrollMaximum === 0" aria-label="Storymapping horizontal scrollen" @input="setBoardScroll" /></div>
+      <div class="phase-track lower-track" :style="{ gridTemplateColumns: lowerColumns.map(width => `minmax(${width}px, ${width}fr)`).join(' '), minWidth: `${lowerColumns.reduce((sum, width) => sum + width, 0) + Math.max(0, lowerColumns.length - 1) * 16}px` }">
+        <div class="mapping-title-between"><h3><StoryText :text="map.title" /></h3><div class="class-selection"><Panel :header="classes.filter(item => selectedClasses.includes(item.id)).map(item => item.label).join(', ') || 'Klasse'" toggleable collapsed><div v-for="item in classes" :key="item.id" class="entry-option"><Checkbox v-model="selectedClasses" :input-id="`story-class-${item.id}`" :value="item.id" :disabled="readonly" /><label :for="`story-class-${item.id}`">{{ item.label }}</label></div></Panel></div><Button v-if="!readonly" label="Titel bearbeiten" text size="small" @click="editTitle" /></div>
+        <template v-for="(slot, index) in ownTaskSlots" :key="`activity-below-${slot.column}`">
+          <StoryCard v-if="isActivityStart(slot) && (activityOrdinal(slot) < 5 || ownTaskText(slot, 'activity') !== null)" kind="activity" compact :fixed-heading="activityOrdinal(slot) === 0 ? 'Exposition: Der Einstieg' : activityOrdinal(slot) === 1 ? 'Steigende Handlung: Erarbeitung' : activityOrdinal(slot) === 2 ? 'Höhep.: Erkenntnis vgl.' : activityOrdinal(slot) === 3 ? 'Festigung, Lernzielkontrolle' : activityOrdinal(slot) === 4 ? 'Abschluss & Ausblick' : undefined" :text="activityOrdinal(slot) < 5 && (ownTaskText(slot, 'activity') === 'Aktivität' || ownTaskText(slot, 'activity') === null) ? '' : ownTaskText(slot, 'activity')" :label="`Eigene Aktivität ${index + 1}`" :readonly="readonly" :style="{ gridColumn: `${slot.column} / span ${activityGroup(slot).length}`, gridRow: 2 }" @edit="openOwnTask(index, 'edit', 'activity')" @move="openOwnTask(index, 'move', 'activity')" @delete="setOwnTask(slot, null, 'activity')" :drop-position="previewPosition({ kind: 'own-activity', index })" :dragging="sameAddress(dragging, { kind: 'own-activity', index })" @drag-start="startDrag($event, { kind: 'own-activity', index })" @drag-over="previewDrag($event, { kind: 'own-activity', index })" @drag-end="endDrag" @drop="moveOwnTask(dragging?.index, index, dropPreview?.after, 'activity'); endDrag()" />
+          <button v-else-if="isActivityStart(slot) && !readonly" type="button" class="empty-own-activity" :style="{ gridColumn: `${slot.column} / span ${activityGroup(slot).length}`, gridRow: 2 }" @click="openOwnTask(index, 'edit', 'activity')">+ Aktivität hinzufügen</button>
+        </template>
+        <template v-for="(slot, index) in ownTaskSlots" :key="`task-below-${slot.column}`">
+          <StoryCard v-if="ownTaskText(slot) !== null" kind="task" compact :number="lowerTaskNumber(slot)" :text="ownTaskText(slot)" :label="`Eigener Task ${index + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: 3 }" @edit="openOwnTask(index, 'edit')" @move="openOwnTask(index, 'move')" @delete="setOwnTask(slot, null)"  :drop-position="previewPosition({ kind: 'own-task', index })" :dragging="sameAddress(dragging, { kind: 'own-task', index })" @drag-start="startDrag($event, { kind: 'own-task', index })" @drag-over="previewDrag($event, { kind: 'own-task', index })" @drag-end="endDrag" @drop="moveOwnTask(dragging?.index, index, dropPreview?.after); endDrag()" />
+          <button v-else-if="!readonly" type="button" class="empty-own-task" :style="{ gridColumn: slot.column, gridRow: 3 }" @click="openOwnTask(index, 'edit')">+ Task hinzufügen</button>
+        </template>
+        <template v-for="(slot, index) in ownTaskSlots" :key="`lower-subtasks-${slot.column}`">
+          <template v-if="slot.original">
+            <StoryCard v-for="subtask in slot.original.subtasks" :key="subtask.number" kind="subtask" :text="subtask.text" :number="`${lowerTaskNumber(slot)}.${subtask.subtaskIndex + 1}`" :label="`Subtask ${lowerTaskNumber(slot)}.${subtask.subtaskIndex + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: subtask.row - 1 }" @edit="openEditor('edit', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @move="openEditor('move', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @delete="remove({ kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @drag-start="startDrag($event, { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" :drop-position="previewPosition({ kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" :dragging="sameAddress(dragging, { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @drag-over="previewDrag($event, { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @drag-end="endDrag" @drop="dropCard({ kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" />
+            <button v-if="!readonly" type="button" class="add-subtask" :style="{ gridColumn: slot.column, gridRow: slot.original.subtasks.length + 4 }" @click="openEditor('add', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex })">+ Subtask hinzufügen</button>
+          </template>
+          <template v-else>
+            <StoryCard v-for="(text, subindex) in extraSubtasks(slot)" :key="subindex" kind="subtask" :text="text" :number="`${lowerTaskNumber(slot)}.${subindex + 1}`" :label="`Subtask ${lowerTaskNumber(slot)}.${subindex + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: subindex + 4 }" @edit="openExtraSubtask(slot, subindex)" @delete="removeExtraSubtask(slot, subindex)" />
+            <button v-if="!readonly" type="button" class="add-subtask" :style="{ gridColumn: slot.column, gridRow: extraSubtasks(slot).length + 4 }" @click="openExtraSubtask(slot)">+ Subtask hinzufügen</button>
+          </template>
+          <button v-if="!readonly && !slot.original" type="button" class="delete-task-column" :style="{ gridColumn: slot.column, gridRow: 3 }" :aria-label="`Zusätzliche Task-Spalte ${index + 1} löschen`" title="Spalte löschen" @click="columnToDelete = slot">×</button>
+          <button v-if="!readonly" type="button" class="add-task-column" :style="{ gridColumn: slot.column, gridRow: 3 }" :aria-label="`Weitere Task-Spalte im Aktivitätsbereich ${slot.phase + 1} hinzufügen`" @click="addOwnColumn(slot)">+</button>
+        </template>
+      </div>
     </div>
     <p v-else class="empty-board">Noch keine Aktivitäten vorhanden. Füge über „Neue Karte“ eine Aktivität hinzu.</p>
     <details v-if="visibleExtraRows.length" class="story-notes"><summary>Ergänzende Angaben</summary><section v-for="row in visibleExtraRows" :key="row.label"><h4>{{ row.label }}</h4><p v-for="value in row.values" :key="value.phase"><strong>{{ value.phase }}: </strong><StoryText :text="value.text" /></p></section></details>
     <section v-if="map.remainder" class="story-notes" aria-label="Ergänzungen zum Storymapping"><template v-for="(line, index) in map.remainder.split('\n').filter(line => line.trim())" :key="index"><h4 v-if="/^#{1,6}\s/.test(line)"><StoryText :text="line.replace(/^#{1,6}\s+/, '')" /></h4><p v-else><StoryText :text="line" /></p></template></section>
-    <div class="output-placeholder" aria-label="Ausgabedokumente">
-      <Panel header="Ausgabedokumente" toggleable collapsed class="output-selection"><div class="entry-option"><Checkbox v-model="selectedOutputDocuments" input-id="output-verlaufsplan" value="verlaufsplan" :disabled="readonly" /><label for="output-verlaufsplan">Verlaufsplan</label><a href="/material/unterrichtsbaukasten/ausgabedokumente/verlaufsplan.pdf" target="_blank" rel="noopener noreferrer">Vorlage ansehen ↗</a></div></Panel>
-      <Button label="Ausgabedokument erstellen" :disabled="readonly || !outputDocumentIds.includes('verlaufsplan')" @click="emit('create-document')" />
-    </div>
+
+    <Dialog :visible="!!columnToDelete" header="Task-Spalte löschen" modal dismissable-mask :style="{ width: 'min(460px, calc(100vw - 32px))' }" @update:visible="value => { if (!value) columnToDelete = null }"><p>Die Taskkarte und ihre Subtasks werden gelöscht.</p><template #footer><Button label="Abbrechen" text @click="columnToDelete = null" /><Button label="Spalte löschen" severity="danger" @click="removeOwnColumn(columnToDelete)" /></template></Dialog>
+    <Dialog v-model:visible="extraSubtaskEditor.open" header="Subtask bearbeiten" modal dismissable-mask :style="{ width: 'min(560px, calc(100vw - 32px))' }"><label for="extra-subtask-text">Kartentext</label><Button type="button" label="Überschrift fett" outlined size="small" @click="formatCardHeading(extraSubtaskEditor, 'extra-subtask-text')" /><Textarea id="extra-subtask-text" v-model="extraSubtaskEditor.text" rows="4" fluid /><template #footer><Button label="Abbrechen" text @click="extraSubtaskEditor.open = false" /><Button label="Speichern" :disabled="!extraSubtaskEditor.text.trim()" @click="saveExtraSubtask" /></template></Dialog>
+    <Dialog v-model:visible="ownTaskEditor.open" :header="`${ownTaskEditor.kind === 'activity' ? 'Aktivität' : 'Task'} ${ownTaskEditor.mode === 'move' ? 'verschieben' : 'bearbeiten'}`" modal dismissable-mask :style="{ width: 'min(560px, calc(100vw - 32px))' }">
+      <template v-if="ownTaskEditor.mode === 'move'"><label for="own-task-target">Zielspalte</label><select id="own-task-target" v-model="ownTaskEditor.target"><option v-for="(slot, index) in ownTaskSlots" :key="slot.column" :value="index">Spalte {{ index + 1 }}</option></select></template>
+      <template v-else><label for="own-task-text">Kartentext</label><Button type="button" label="Überschrift fett" outlined size="small" @click="formatCardHeading(ownTaskEditor, 'own-task-text')" /><Textarea id="own-task-text" v-model="ownTaskEditor.text" rows="4" fluid autofocus /></template>
+      <template #footer><Button label="Abbrechen" text @click="ownTaskEditor.open = false" /><Button label="Speichern" :disabled="readonly || (ownTaskEditor.mode === 'edit' && !ownTaskEditor.text.trim())" @click="saveOwnTask" /></template>
+    </Dialog>
     <Dialog v-model:visible="arrangementInfoOpen" :header="activeArrangement || 'Lehr-Lern-Arrangement'" modal dismissable-mask :style="{ width: 'min(560px, calc(100vw - 32px))' }"><p>{{ arrangementDescriptions[activeArrangement] }}</p></Dialog>
     <Dialog v-model:visible="entryInfoOpen" :header="activeEntry?.title || 'Einstieg'" modal dismissable-mask :style="{ width: 'min(560px, calc(100vw - 32px))' }"><p>{{ activeEntry?.description }}</p></Dialog>
     <Dialog v-model:visible="titleDialog" header="Unterrichtstitel bearbeiten" modal :style="{ width: 'min(560px, calc(100vw - 32px))' }">
@@ -254,7 +486,7 @@ function dropCard(target) {
         <template v-if="(editor.mode === 'add' || editor.mode === 'move') && editor.kind !== 'phase'"><label for="story-target-phase">Aktivität</label><Select v-model="editor.phase" input-id="story-target-phase" :options="phaseOptions" option-label="label" option-value="id" option-disabled="disabled" /></template>
         <template v-if="(editor.mode === 'add' || editor.mode === 'move') && editor.kind === 'subtask'"><label for="story-target-task">Task</label><Select v-model="editor.task" input-id="story-target-task" :options="taskOptions" option-label="label" option-value="id" /></template>
         <template v-if="editor.mode === 'move'"><label for="story-target-position">Position</label><Select v-model="editor.position" input-id="story-target-position" :options="positionOptions" option-label="label" option-value="id" /></template>
-        <template v-else><template v-if="editor.kind === 'phase'"><label for="story-phase-name">Phasenüberschrift</label><InputText id="story-phase-name" v-model="editor.name" required /><label for="story-phase-minutes">Dauer in Minuten</label><InputNumber v-model="editor.minutes" input-id="story-phase-minutes" :min="1" :max="720" :use-grouping="false" /></template><label for="story-card-text">Kartentext</label><Textarea id="story-card-text" v-model="editor.text" rows="5" auto-resize :required="editor.kind !== 'phase'" placeholder="Als Schüler will ich …" /></template>
+        <template v-else><template v-if="editor.kind === 'phase'"><label for="story-phase-name">Phasenüberschrift</label><InputText id="story-phase-name" v-model="editor.name" required /><label for="story-phase-minutes">Dauer in Minuten</label><InputNumber v-model="editor.minutes" input-id="story-phase-minutes" :min="1" :max="720" :use-grouping="false" /></template><label for="story-card-text">Kartentext</label><Button type="button" label="Überschrift fett" outlined size="small" @click="formatCardHeading(editor, 'story-card-text')" /><Textarea id="story-card-text" v-model="editor.text" rows="5" auto-resize :required="editor.kind !== 'phase'" placeholder="Als Schüler will ich …" /></template>
         <p v-if="editor.mode === 'move' && editor.kind !== 'subtask'" class="editor-help">Zugehörige Karten werden mitverschoben.</p>
         <p v-if="editor.error" class="editor-error" role="alert">{{ editor.error }}</p>
       </form>
@@ -301,10 +533,14 @@ function dropCard(target) {
 .tension-curve { display: block; width: 100%; height: 150px; }
 .curve-caption { color: #527684; font-size: 13px; text-align: center; }
 .board-scroll { max-width: 100%; min-width: 0; overflow-x: auto; padding: 4px 2px 14px; }
+.curve-scrollbar { position: sticky; left: 0; max-width: 100%; height: 22px; display: flex; align-items: center; }.curve-scrollbar input { display: block; width: 100%; height: 12px; margin: 0; appearance: none; -webkit-appearance: none; border-radius: 999px; background: #d7e2e8; cursor: ew-resize; }.curve-scrollbar input::-webkit-slider-thumb { -webkit-appearance: none; width: min(500px, 70%); height: 20px; border-radius: 999px; background: #579bb9; }.curve-scrollbar input::-moz-range-thumb { width: min(500px, 70%); height: 20px; border: 0; border-radius: 999px; background: #579bb9; }.curve-scrollbar input:disabled { opacity: .5; cursor: default; }.lower-track { margin-top: 16px; }.delete-task-column { z-index: 4; align-self: start; justify-self: end; margin: 4px; width: 26px; height: 26px; border: 1px solid #a55050; border-radius: 50%; background: white; color: #a33333; font-size: 19px; line-height: 1; cursor: pointer; }.add-task-column { z-index: 3; align-self: center; justify-self: end; transform: translateX(50%); width: 28px; height: 28px; border: 1px solid #5d9bbd; border-radius: 50%; background: white; color: #20526a; font-size: 20px; cursor: pointer; }
 .phase-track { display: grid; column-gap: 16px; row-gap: 16px; align-items: stretch; }
 .story-phase, .task-track, .story-task, .subtask-stack { display: contents; }
+.example-task-card { align-self: stretch; }
 .phase-label { margin: 0; text-align: center; font-size: 18px; font-weight: 600; line-height: 1.5; text-transform: capitalize; }
+.example-heading { margin: 18px 0 12px; font-size: 19px; font-weight: 600; }.mapping-title-between { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 12px; }.mapping-title-between h3 { margin: 0; font-size: 22px; font-weight: 500; }
 .timeline-curve { grid-column: 1 / -1; grid-row: 6; height: 240px; position: relative; }
+.empty-own-activity { padding: 12px; border: 1px dashed #739951; border-radius: 6px; background: #e8f3dd; cursor: pointer; font: inherit; }.empty-own-task { padding: 12px; border: 1px dashed #5d9bbd; border-radius: 6px; background: #e8f3f8; cursor: pointer; font: inherit; }.task-below-curve { box-sizing: border-box; min-width: 0; padding: 12px 14px; border: 1px solid #5d9bbd; border-radius: 6px; background: #8cc9e8; color: #203d4b; font-size: 16px; }
 .timeline-curve svg { display: block; width: 100%; height: 100%; }
 .timeline-curve span { position: absolute; top: 30px; transform: translateX(-50%); font-size: 14px; }
 .timeline-curve .peak-dot { top: 6px; width: 12px; height: 12px; border-radius: 50%; background: #579bb9; }

@@ -19,15 +19,16 @@ test('only selected output templates enter the prompt', () => {
   assert(!prompt.includes('arbeitsauftrag.pdf'))
   assert(prompt.includes('Angaben und Beispielinhalte daraus sind keine Fakten'))
 })
-test('all three linked PDF templates and readable source texts exist', async () => {
+test('all linked templates and readable source texts exist', async () => {
   const root = new URL('../../../../', import.meta.url)
   assert.deepEqual(outputDocuments.map(item => item.name), ['Verlaufsplan', 'Langform', 'Arbeitsauftrag'])
   for (const item of outputDocuments) {
-    const pdf = await readFile(new URL(`public${item.href}`, root))
-    assert.equal(pdf.subarray(0, 4).toString(), '%PDF')
+    const template = await readFile(new URL(`public${item.href}`, root))
+    if (item.id === 'verlaufsplan') assert.match(template.toString(), /<!doctype html>/i)
+    else assert.equal(template.subarray(0, 4).toString(), '%PDF')
     const text = await readFile(new URL(item.source, root), 'utf8')
     assert(text.length > 500, item.name)
-    assert(text.includes('PDF-Seite 1'), item.name)
+    if (item.id !== 'verlaufsplan') assert(text.includes('PDF-Seite 1'), item.name)
   }
 })
 

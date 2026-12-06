@@ -57,6 +57,12 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
+    path: '/3tgg12/grundlagen-einpunktperspektive',
+    name: '3tgg12-grundlagen-einpunktperspektive',
+    component: () => import('./components/views/TGG12/EinpunktperspektiveArbeitsblatt.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/3tgg12_Admin',
     name: '3tgg12-admin',
     component: () => import('./components/views/TGG12/TGG12.vue'),
@@ -92,6 +98,10 @@ const routes = [
     name: 'schulwiki-krank-bei-klassenarbeiten',
     component: () => import('./components/views/Schulwiki/KrankBeiKlassenarbeiten.vue'),
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/unterricht-planen/phasenuebersicht',
+    component: () => import('./components/views/Unterrichtsbaukasten/Phasenuebersicht.vue')
   },
   {
     path: '/unterricht-planen/unterrichtsbaukasten',

@@ -17,8 +17,6 @@ import { outputDocuments, validOutputDocumentIds, outputDocumentContext, storyMa
 import MaterialsDialog from './MaterialsDialog.vue'
 import GmtFortschritt from './GmtFortschritt.vue'
 import StoryMappingBoard from './StoryMappingBoard.vue'
-import GeneratedDocuments from './GeneratedDocuments.vue'
-import { parseVerlaufsplan, restoreGeneratedDocuments } from './generatedDocuments.js'
 import { addSuggestedSubtasks, replaceEntrySubtasks, replaceTaskSubtasks } from './lessonSubtasks.js'
 import { materialDocumentContext, restoreMaterialDocuments } from './materialDocuments.js'
 
@@ -80,7 +78,7 @@ const visibleStoryMapping = computed({
   set: value => { lessonDraft.value = value }
 })
 const draftHistory = ref(exampleDrafts())
-const activeDraftId = ref('')
+const activeDraftId = ref(crypto.randomUUID())
 const legacyDraft = ref('')
 const rawResponse = ref('')
 const selectedPerspectives = ref(['students'])
@@ -126,7 +124,7 @@ Vorgaben: ${form.requirements || 'keine angegeben'}${cognitiveGoalContext(select
 
 Bestehendes Storymapping:
 ${visibleStoryMapping.value}`
-  return designPrompt(makePrompt({ ...form, zienern: false }) + (form.evidence.trim() ? `\nZu berücksichtigende Merkmale des Lernziels:\n${form.evidence.trim()}\n` : '') + materialDocumentContext(materialDocuments.value) + cognitiveGoalContext(selectedCognitiveGoalIds.value) + affectiveGoalContext(selectedAffectiveGoalIds.value) + outputDocumentContext(selectedOutputDocumentIds.value).replace(storyMappingInstruction, '').trim() + learningTheoryText.value + (designMode.value === 'adapt' && lessonDraft.value.trim() ? `\n\nPasse das folgende bestehende Storymapping anhand der aktuellen Vorgaben an. Erhalte passende Inhalte und gib das vollständige aktualisierte Storymapping aus:\n${lessonDraft.value}` : ''), classIds.value, entryIds.value)
+  return designPrompt(makePrompt({ ...form, zienern: false }) + (form.evidence.trim() ? `\nZu berücksichtigende Merkmale des Lernziels:\n${form.evidence.trim()}\n` : '') + materialDocumentContext(materialDocuments.value) + cognitiveGoalContext(selectedCognitiveGoalIds.value) + affectiveGoalContext(selectedAffectiveGoalIds.value) + outputDocumentContext([]).replace(storyMappingInstruction, '').trim() + learningTheoryText.value + (designMode.value === 'adapt' && lessonDraft.value.trim() ? `\n\nPasse das folgende bestehende Storymapping anhand der aktuellen Vorgaben an. Erhalte passende Inhalte und gib das vollständige aktualisierte Storymapping aus:\n${lessonDraft.value}` : ''), classIds.value, entryIds.value)
 })
 const prompt = computed({ get: () => workflowStep.value === 'design' ? (promptOverride.value ?? automaticPrompt.value).replace(storyMappingInstruction, '').trim() : (promptOverride.value ?? automaticPrompt.value), set: value => { promptOverride.value = value } })
 const totalMinutes = computed(() => Number(form.entryMinutes) + Number(form.mainMinutes) + Number(form.endMinutes))
@@ -137,7 +135,7 @@ const fullPrompt = computed(() => workflowStep.value === 'features' ? `${prompt.
 const promptTooLarge = computed(() => new TextEncoder().encode(fullPrompt.value).length > 60_000)
 const canSend = computed(() => workflowStep.value !== 'design' && (workflowStep.value === 'goal' ? form.topic.trim() : ['features', 'lesson'].includes(workflowStep.value) ? form.goal.trim() : classIds.value.length && form.goal.trim() && validTimes.value) && !promptTooLarge.value && prompt.value.trim() && !promptStale.value && !busy.value && !jobId.value && service.value === 'ready')
 const canReview = computed(() => hasDesign.value && selectedPerspectives.value.length && !busy.value && !jobId.value && service.value === 'ready')
-const phasesLocked = computed(() => busy.value && ['design', 'lesson', 'entry', 'task-adjust', 'output-document'].includes(jobType.value))
+const phasesLocked = computed(() => busy.value && ['design', 'lesson', 'entry', 'task-adjust'].includes(jobType.value))
 watch(automaticPrompt, () => { if (promptOverride.value !== null) promptStale.value = true })
 function chooseDuration(minutes) {
   const times = distributeDuration(minutes, [form.entryMinutes, form.mainMinutes, form.endMinutes])
@@ -240,7 +238,7 @@ function newLessonDraft() {
   legacyDraft.value = ''
   rawResponse.value = ''
   lessonDraft.value = ''
-  activeDraftId.value = ''
+  activeDraftId.value = crypto.randomUUID()
   workflowStep.value = 'goal'
   designMode.value = 'new'
   promptOverride.value = null
@@ -267,7 +265,7 @@ async function openDraft(record) {
   selectedTheoryIds.value = (record.selectedTheoryIds || []).filter(id => learningTheoryDocuments.some(item => item.id === id))
   materialDocuments.value = restoreMaterialDocuments(record.materialDocuments)
   selectedOutputDocumentIds.value = validOutputDocumentIds(record.selectedOutputDocumentIds)
-  generatedDocuments.value = restoreGeneratedDocuments(record.generatedDocuments)
+  generatedDocuments.value = Array.isArray(record.generatedDocuments) ? record.generatedDocuments : []
   selectedAffectiveGoalIds.value = validAffectiveGoalIds(record.selectedAffectiveGoalIds)
   selectedCognitiveGoalIds.value = validCognitiveGoalIds(record.selectedCognitiveGoalIds)
   lessonDraft.value = record.text
@@ -326,17 +324,12 @@ async function poll() {
         jobTarget.value = ''
         await nextTick()
         centerHeading.value?.focus()
-      } else if (jobType.value === 'output-document') {
-        const plan = parseVerlaufsplan(job.result)
-        plan.name = 'Matthias Heckel'
-        generatedDocuments.value.push({ id: crypto.randomUUID(), type: 'verlaufsplan', source: jobMapping.value, data: plan })
-        jobMapping.value = ''
       } else if (jobType.value === 'review') {
         const result = parseReview(job.result, jobPerspectives.value)
         Object.assign(reviews, result)
         for (const id of Object.keys(result)) reviewSources[id] = jobSource.value
       } else {
-        activeDraftId.value = job.id || crypto.randomUUID()
+        activeDraftId.value ||= crypto.randomUUID()
         // Accept an in-flight response from the previous format without losing its content.
         try { const old = parseDesign(job.result); lessonDraft.value = lessonText(form, old, old.notes) }
         catch { lessonDraft.value = job.result }
@@ -362,7 +355,7 @@ async function submit(type) {
   jobMapping.value = type === 'lesson' ? visibleStoryMapping.value : ''
   jobPerspectives.value = [...selectedPerspectives.value]
   jobSource.value = currentSource.value
-  const submittedPrompt = type === 'review' ? reviewPrompt(form, classIds.value, lessonDraft.value, '', jobPerspectives.value) + '\n\n' + basicPreparationContext(form) + '\n' + lessonDesignContext(form) + materialDocumentContext(materialDocuments.value) + cognitiveGoalContext(selectedCognitiveGoalIds.value) + affectiveGoalContext(selectedAffectiveGoalIds.value) + outputDocumentContext(selectedOutputDocumentIds.value, { review: true }) + learningTheoryText.value : fullPrompt.value
+  const submittedPrompt = type === 'review' ? reviewPrompt(form, classIds.value, lessonDraft.value, '', jobPerspectives.value) + '\n\n' + basicPreparationContext(form) + '\n' + lessonDesignContext(form) + materialDocumentContext(materialDocuments.value) + cognitiveGoalContext(selectedCognitiveGoalIds.value) + affectiveGoalContext(selectedAffectiveGoalIds.value) + outputDocumentContext([], { review: true }) + learningTheoryText.value : fullPrompt.value
   if (new TextEncoder().encode(submittedPrompt).length > 60_000) { error.value = 'Der Auftrag ist zu lang. Bitte weniger Dokumente auswählen oder kürzere Auszüge verwenden.'; return }
   busy.value = true; error.value = ''
   try {
@@ -371,19 +364,50 @@ async function submit(type) {
     save(); schedulePoll()
   } catch (cause) { busy.value = false; error.value = cause.message }
 }
-async function createOutputDocument() {
-  if (busy.value || jobId.value || !selectedOutputDocumentIds.value.includes('verlaufsplan')) return
-  if (!lessonDraft.value.trim()) { error.value = 'Bitte erstelle oder bearbeite zuerst ein Storymapping für die Stunde.'; return }
-  if (service.value !== 'ready') { error.value = 'Der lokale Dienst ist nicht verfügbar. Bitte die Verbindung prüfen.'; return }
-  const document = outputDocuments.find(item => item.id === 'verlaufsplan')
-  const requestText = `Erstelle einen konkreten, bearbeitbaren Verlaufsplan auf Deutsch für das folgende Storymapping. Lies und orientiere dich am Aufbau der Vorlage ${document.source} sowie am Original ${document.href} (Projektdatei public${document.href}). Die Vorlage ist ein Beispiel; übernimm keine dortigen Namen, Zeiten oder Inhalte als Fakten. Nutze das gegebene Lernziel und die Unterrichtsschritte. Fülle unbekannte Angaben mit einer leeren Zeichenkette, erfinde keine Namen, Daten, Uhrzeiten oder Materialien. Wenn keine Zeitangabe zu einer Phase vorliegt, lasse sie offen. Lies zusätzlich src/components/views/Verlaufsplaene/zeichenKurzplan.js und src/components/views/Verlaufsplaene/ZeichenVerlaufsplan.vue als verbindliche Vorlagen für Gliederung, Stil und Kürze. Der Plan ist eine knappe tabellarische Übersicht, keine Unterrichtsausarbeitung. Formuliere für Schüler-Aktivität und Lehrer-Aktivität jeweils ein bis zwei kurze, aussagekräftige Sätze, etwa im Umfang und Stil der Einträge in zeichenKurzplan.js. Beschreibe konkret, was die Lernenden beziehungsweise die Lehrkraft in der Phase tun, und ergänze bei Bedarf den zentralen Ablauf oder das Ergebnis. Schreibe keine bloßen Stichworte, aber auch keine ausführlichen Arbeitsaufträge, langen Erklärungen, Wiederholungen oder Romane. Zum Beispiel: „Die SuS vergleichen verschiedene Rottöne und beschreiben ihre Unterschiede.“ und „Die Lehrkraft zeigt Farbbeispiele und sammelt die Beobachtungen im Plenum.“ Methode und Medien sind jeweils kurze Stichworte. Phase / Zeit enthält nur Phasenname und vorhandene Dauer bzw. Uhrzeit. Zerlege bei Bedarf eine Phase in mehrere kurze Zeilen, statt lange Sätze zu schreiben. Übernimm das Lernziel vollständig, aber erfinde keine zusätzlichen Lernziele. Plane schlüssige Schüler- und Lehreraktivitäten sowie passende Methoden und Medien. Gib ausschließlich gültiges JSON ohne Markdown zurück, mit genau diesen Schlüsseln: {"titel":"...","name":"...","klasse":"...","fach":"...","datum":"...","stunde":"...","ausbilder":"...","mentor":"...","lernziele":"...","phasen":[{"phase":"Phase / Zeit","schueler":"Schüler-Aktivität","lehrkraft":"Lehrer-Aktivität","methode":"Methode","medien":"Medien"}]}. Jeder Wert ist eine Zeichenkette; phasen enthält mindestens eine Zeile.\n\n${basicPreparationContext(form)}\nKlasse: ${classes.filter(item => classIds.value.includes(item.id)).map(item => item.label).join(', ') || 'nicht angegeben'}\nLernziel: ${form.goal || 'nicht angegeben'}\nVorgaben: ${form.requirements || 'keine'}\nLehr-Lern-Arrangement: ${form.arrangement || 'nicht angegeben'}\n\nStorymapping:\n${lessonDraft.value}`
-  if (new TextEncoder().encode(requestText).length > 60_000) { error.value = 'Der Auftrag ist zu lang. Bitte den Unterrichtsentwurf kürzen.'; return }
-  jobType.value = 'output-document'; jobMapping.value = lessonDraft.value
-  busy.value = true; error.value = ''
-  try {
-    const job = await request('jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: requestText }) })
-    jobId.value = job.id; save(); schedulePoll()
-  } catch (cause) { busy.value = false; error.value = cause.message }
+const phaseChannel = new BroadcastChannel('school-phase-overview-v1')
+let phaseOverviewWindow = null
+function publishPhaseOverview() {
+  const phases = storyBoard.value?.phaseOverview || []
+  const payload = { type: 'state', draftId: activeDraftId.value, phases: phases.map(phase => ({ ...phase })) }
+  localStorage.setItem('school-phase-overview-v1', JSON.stringify(payload))
+  phaseChannel.postMessage(payload)
+}
+phaseChannel.onmessage = event => {
+  const data = event.data
+  if (data?.type === 'request') { publishPhaseOverview(); return }
+  if (data?.draftId !== activeDraftId.value || phasesLocked.value) return
+  if (data.type === 'minutes') storyBoard.value?.setPhaseMinutes(data.index, data.value)
+  if (data.type === 'text' && typeof data.value === 'string') storyBoard.value?.setPhaseText(data.index, data.value)
+  if (data.type === 'heading' && typeof data.value === 'string') storyBoard.value?.setPhaseHeading(data.index, data.value)
+}
+function openPhaseOverview() {
+  publishPhaseOverview()
+  if (phaseOverviewWindow && !phaseOverviewWindow.closed) { phaseOverviewWindow.focus(); return }
+  phaseOverviewWindow = window.open('/unterricht-planen/phasenuebersicht', 'unterricht-phasenuebersicht')
+  if (!phaseOverviewWindow) error.value = 'Das Fenster konnte nicht geöffnet werden. Bitte Pop-ups erlauben.'
+}
+watch(() => [storyBoard.value?.phaseOverview, activeDraftId.value, boardVersion.value], () => {
+  if (storyBoard.value) publishPhaseOverview()
+}, { flush: 'post' })
+onBeforeUnmount(() => phaseChannel.close())
+function resizePlanFrame(event) {
+  const frame = event.target
+  const doc = frame.contentDocument
+  if (!doc) return
+  const resize = () => {
+    const main = doc.querySelector('main')
+    if (main) frame.style.height = `${Math.ceil(main.getBoundingClientRect().bottom + parseFloat(getComputedStyle(main).marginBottom))}px`
+  }
+  resize()
+  const observer = new ResizeObserver(resize)
+  observer.observe(doc.querySelector('main') || doc.body)
+  frame.addEventListener('load', () => observer.disconnect(), { once: true })
+}
+function deleteOutputDocument() {
+  if (!window.confirm('Verlaufsplan und seine gespeicherten Texte löschen?')) return
+  try { localStorage.removeItem(`verlaufsplan-texte-${activeDraftId.value}`) }
+  catch { error.value = 'Der Verlaufsplan konnte nicht gelöscht werden.'; return }
+  boardVersion.value++
 }
 async function adjustEntrySubtasks() {
   if (busy.value || jobId.value || !entryGuidance.value.trim()) return
@@ -448,11 +472,11 @@ onMounted(async () => {
       workflowStep.value = ['goal', 'features', 'lesson', 'design'].includes(saved.workflowStep) ? saved.workflowStep : (saved.form.goal ? 'design' : 'goal')
       materialDocuments.value = restoreMaterialDocuments(saved.materialDocuments)
       selectedOutputDocumentIds.value = validOutputDocumentIds(saved.selectedOutputDocumentIds)
-      generatedDocuments.value = restoreGeneratedDocuments(saved.generatedDocuments)
+      generatedDocuments.value = Array.isArray(saved.generatedDocuments) ? saved.generatedDocuments : []
       selectedAffectiveGoalIds.value = validAffectiveGoalIds(saved.selectedAffectiveGoalIds)
       selectedCognitiveGoalIds.value = validCognitiveGoalIds(saved.selectedCognitiveGoalIds)
       draftHistory.value = restoreHistory(saved.draftHistory)
-      activeDraftId.value = typeof saved.activeDraftId === 'string' && draftHistory.value.some(item => item.id === saved.activeDraftId) ? saved.activeDraftId : ''
+      activeDraftId.value = typeof saved.activeDraftId === 'string' && draftHistory.value.some(item => item.id === saved.activeDraftId) ? saved.activeDraftId : crypto.randomUUID()
       selectedTheoryIds.value = Array.isArray(saved.selectedTheoryIds)
         ? saved.selectedTheoryIds.filter(id => learningTheoryDocuments.some(item => item.id === id))
         : []
@@ -483,8 +507,8 @@ onMounted(async () => {
       } else if (typeof saved.prompt === 'string') {
         legacyDraft.value += `\n\n## Bisheriger manueller Prompt\n\n${saved.prompt}`
       }
-      jobId.value = /^[a-f0-9-]{36}$/.test(saved.jobId) ? saved.jobId : ''
-      jobType.value = ['review', 'goal', 'features', 'lesson', 'entry', 'task-adjust', 'output-document'].includes(saved.jobType) ? saved.jobType : 'design'
+      jobId.value = saved.jobType !== 'output-document' && /^[a-f0-9-]{36}$/.test(saved.jobId) ? saved.jobId : ''
+      jobType.value = ['review', 'goal', 'features', 'lesson', 'entry', 'task-adjust'].includes(saved.jobType) ? saved.jobType : 'design'
       jobPerspectives.value = Array.isArray(saved.jobPerspectives) ? saved.jobPerspectives.filter(id => perspectives.some(item => item.id === id)) : []
       jobSource.value = typeof saved.jobSource === 'string' ? saved.jobSource : ''
       jobMapping.value = typeof saved.jobMapping === 'string' ? saved.jobMapping : ''
@@ -510,31 +534,6 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
     <div class="builder-shell">
       <RouterLink to="/" class="back">← Unterricht planen</RouterLink>
       <header class="page-header"><p class="eyebrow">UNTERRICHT PLANEN</p><div class="page-title-row"><h1>Unterricht planen</h1><Button label="Neuer Unterrichtsentwurf" outlined :disabled="busy || !!jobId" @click="newLessonDraft" /></div></header>
-      <p><a href="/material/unterricht-planen/Vorlage_Langform.docx" download="Vorlage_Langform.docx">Vorlage Langform (Word) herunterladen</a></p>
-      <p><RouterLink to="/stoffverteilungsplaene">Stoffverteilungspläne öffnen</RouterLink></p>
-      <Panel header="Verlaufspläne" toggleable collapsed class="choice-panel">
-        <nav class="lesson-plan-links" aria-label="Verlaufspläne">
-          <RouterLink :to="{ name: 'verlaufsplan-repraesentationsformen-von-zeichen' }">Repräsentationsformen von Zeichen</RouterLink>
-          <RouterLink to="/verlaufsplaene/3d-druck">3D Druck</RouterLink>
-          <RouterLink to="/verlaufsplaene/gesetz-der-geschlossenheit">Gesetz der Geschlossenheit</RouterLink>
-          <RouterLink to="/verlaufsplaene/kopierstempel-in-photoshop">Kopierstempel in Photoshop</RouterLink>
-        </nav>
-      </Panel>
-      <section class="theories-area" aria-label="Lerntheorien für die Unterrichtsplanung">
-        <Panel header="Lerntheorien" toggleable collapsed class="theories-panel">
-          <p class="theories-intro">Lerntheorien für den Unterrichtsvorschlag auswählen. Der Name öffnet die Beschreibung.</p>
-          <div class="theories-grid">
-            <div v-for="document in learningTheoryDocuments" :key="document.id" class="theory-document">
-              <div class="checkbox-row">
-                <Checkbox v-model="selectedTheoryIds" :input-id="`theory-${document.id}`" :value="document.id" :aria-label="`${document.name} bei der Planung verwenden`" />
-                <Button v-if="document.summary" :label="document.name" text class="theory-trigger" @click="activeTheory = document; theoryDialogOpen = true" />
-                <a v-else :href="document.href" target="_blank" rel="noopener noreferrer">{{ document.name }}</a>
-              </div>
-            </div>
-          </div>
-        </Panel>
-        <p v-if="selectedTheoryIds.length" class="theories-selection">{{ selectedTheoryIds.length }} {{ selectedTheoryIds.length === 1 ? 'Lerntheorie ausgewählt' : 'Lerntheorien ausgewählt' }}</p>
-      </section>
       <Message v-if="storageError" severity="warn" :closable="false">{{ storageError }}</Message>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
       <div v-if="busy" class="job-status" role="status">{{ jobType === 'review' ? 'Codex prüft den aktuellen Unterrichtsentwurf aus den ausgewählten Sichtweisen …' : 'Codex bearbeitet deinen aktuellen Auftrag …' }}</div>
@@ -580,8 +579,25 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
       </Dialog>
       <section class="mapping-section" aria-labelledby="proposal-heading"><div class="column-heading"><p class="eyebrow">STUNDENENTWURF</p><div class="mapping-heading-row"><h2 id="proposal-heading" ref="centerHeading" tabindex="-1">Aktuelles Storymapping</h2><Button label="Als PDF herunterladen" outlined size="small" @click="storyBoard?.exportPdf()" /></div></div>
         <p v-if="!lessonDraft" class="help">Das Grundgerüst ist noch unausgefüllt. Ergänze passende Handlungsschritte oder erstelle einen Vorschlag.</p>
-          <StoryMappingBoard :key="boardVersion" ref="storyBoard" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" v-model:output-document-ids="selectedOutputDocumentIds" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" @create-document="createOutputDocument" />
-          <GeneratedDocuments :documents="generatedDocuments" :current-source="lessonDraft" @delete="generatedDocuments = generatedDocuments.filter(item => item.id !== $event)" />
+          <StoryMappingBoard :key="boardVersion" ref="storyBoard" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" />
+          <Panel header="Verlaufsplan" toggleable style="margin-top: 24px">
+            <Button label="Verlaufsplan löschen" severity="danger" outlined size="small" style="margin-right: 12px" @click="deleteOutputDocument" />
+            <a :href="`/material/unterrichtsbaukasten/ausgabedokumente/verlaufsplan.html?plan=${encodeURIComponent(activeDraftId)}`" target="_blank" rel="noopener noreferrer">Verlaufsplan in neuem Fenster öffnen</a>
+            <iframe :key="`${activeDraftId}-${boardVersion}`" :src="`/material/unterrichtsbaukasten/ausgabedokumente/verlaufsplan.html?plan=${encodeURIComponent(activeDraftId)}`" title="Vorlage Verlaufsplan" scrolling="no" @load="resizePlanFrame" style="display: block; width: 100%; height: 0; margin-top: 12px; border: 1px solid #dce3dd"></iframe>
+          </Panel>
+          <Panel header="Phasenübersicht" toggleable style="margin-top: 24px">
+            <Button label="In extra Fenster öffnen" outlined size="small" style="margin-bottom: 12px" @click="openPhaseOverview" />
+            <div class="phase-overview">
+              <article v-for="(phase, index) in storyBoard?.phaseOverview || []" :key="index" class="phase-overview-card">
+                <span class="phase-overview-number">{{ index + 1 }} · {{ phase.minutes ? `${phase.minutes} Min.` : 'Dauer offen' }}</span>
+                <h4>{{ phase.heading }}</h4>
+                <label class="phase-duration">Dauer in Minuten
+                  <input type="number" min="1" max="720" step="1" :value="phase.minutes ?? ''" :disabled="phasesLocked" :aria-label="`Dauer für ${phase.heading} in Minuten`" @change="event => { if (!storyBoard?.setPhaseMinutes(index, event.target.value)) event.target.value = phase.minutes ?? '' }" />
+                </label>
+                <p v-if="phase.text">{{ phase.text }}</p>
+              </article>
+            </div>
+          </Panel>
           <Panel header="Vergangene Unterrichtsentwürfe" toggleable collapsed class="history-panel">
             <p v-if="!draftHistory.length" class="help">Keine gespeicherten Unterrichtsentwürfe vorhanden.</p>
             <div class="history-list">
@@ -614,6 +630,31 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
           <Button label="Ausgewählte Sichtweisen prüfen" :loading="busy && jobType === 'review'" :disabled="!canReview" @click="submit('review')" /><p v-if="!hasDesign" class="help">Entwirf zuerst die Stunde.</p><p v-else-if="!selectedPerspectives.length" class="help">Wähle mindestens eine Sichtweise aus.</p>
         </aside>
       </details>
+      <p><a href="/material/unterricht-planen/Vorlage_Langform.docx" download="Vorlage_Langform.docx">Vorlage Langform (Word) herunterladen</a></p>
+      <p><RouterLink to="/stoffverteilungsplaene">Stoffverteilungspläne öffnen</RouterLink></p>
+      <Panel header="Verlaufspläne" toggleable collapsed class="choice-panel">
+        <nav class="lesson-plan-links" aria-label="Verlaufspläne">
+          <RouterLink :to="{ name: 'verlaufsplan-repraesentationsformen-von-zeichen' }">Repräsentationsformen von Zeichen</RouterLink>
+          <RouterLink to="/verlaufsplaene/3d-druck">3D Druck</RouterLink>
+          <RouterLink to="/verlaufsplaene/gesetz-der-geschlossenheit">Gesetz der Geschlossenheit</RouterLink>
+          <RouterLink to="/verlaufsplaene/kopierstempel-in-photoshop">Kopierstempel in Photoshop</RouterLink>
+        </nav>
+      </Panel>
+      <section class="theories-area" aria-label="Lerntheorien für die Unterrichtsplanung">
+        <Panel header="Lerntheorien" toggleable collapsed class="theories-panel">
+          <p class="theories-intro">Lerntheorien für den Unterrichtsvorschlag auswählen. Der Name öffnet die Beschreibung.</p>
+          <div class="theories-grid">
+            <div v-for="document in learningTheoryDocuments" :key="document.id" class="theory-document">
+              <div class="checkbox-row">
+                <Checkbox v-model="selectedTheoryIds" :input-id="`theory-${document.id}`" :value="document.id" :aria-label="`${document.name} bei der Planung verwenden`" />
+                <Button v-if="document.summary" :label="document.name" text class="theory-trigger" @click="activeTheory = document; theoryDialogOpen = true" />
+                <a v-else :href="document.href" target="_blank" rel="noopener noreferrer">{{ document.name }}</a>
+              </div>
+            </div>
+          </div>
+        </Panel>
+        <p v-if="selectedTheoryIds.length" class="theories-selection">{{ selectedTheoryIds.length }} {{ selectedTheoryIds.length === 1 ? 'Lerntheorie ausgewählt' : 'Lerntheorien ausgewählt' }}</p>
+      </section>
     </div>
     <GmtFortschritt v-model:visible="gmtDialogOpen" />
     <MaterialsDialog v-model:visible="materialsDialogOpen" :text="form.mediaMaterials" :documents="materialDocuments" @save="saveMaterials" />
@@ -768,6 +809,17 @@ label { font-weight: 500; font-size: 14px; line-height: 1.5; overflow-wrap: anyw
 .history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .history-list { display: grid; gap: 14px; }
 .history-entry { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid #dce3d9; border-radius: 10px; }
+.phase-overview { display: flex; flex-wrap: wrap; gap: 12px; }
+.phase-overview-card { flex: 1 1 160px; min-width: 0; padding: 16px; border: 1px solid var(--school-border, #dedede); border-radius: 4px; background: #f0edf9; border-top: 5px solid #6750a4; }
+.phase-overview-card:nth-child(5n + 2) { background: #e8f4f5; border-top-color: #277c91; }
+.phase-overview-card:nth-child(5n + 3) { background: #fcf0e9; border-top-color: #d0713d; }
+.phase-overview-card:nth-child(5n + 4) { background: #edf4ee; border-top-color: #588063; }
+.phase-overview-card:nth-child(5n + 5) { background: #f9edf1; border-top-color: #b15172; }
+.phase-overview-card h4 { margin: 8px 0 0; font-size: 15px; }
+.phase-overview-card p { margin: 8px 0 0; }
+.phase-duration { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }
+.phase-duration input { width: 76px; padding: 6px; border: 1px solid #aeb5bd; border-radius: 5px; font: inherit; }
+.phase-overview-number { color: var(--school-primary, #441daf); font-weight: 600; }
 .history-entry h3 { font-size: 16px; overflow-wrap: anywhere; }
 .history-caption { margin: 6px 0 0; color: #526166; font-size: 12px; }
 .history-entry :deep(.p-button) { flex-shrink: 0; }

@@ -45,7 +45,7 @@ function cards(text) {
 function taskList(text, column) {
   if (!text.trim()) return []
   return text.split(/<br\s*\/?\s*>|\n/gi).map(value => value.trim()).filter(Boolean).map((title, index) => ({
-    id: `phase-${column}-task-${index}`, number: plain(title).match(/^(\d+)\./)?.[1] || null,
+    id: `phase-${column}-task-${index}`, number: plain(title).match(/^(\d+(?:\.\d+)*)(?:[.)]|\s)/)?.[1] || null,
     title: title.replace(/&#10;/g, '\n'), subtasks: [], annotations: []
   }))
 }
@@ -72,8 +72,13 @@ export function parseStoryMapping(source) {
   for (const row of rows) {
     const label = plain(row[0] || '')
     if (/^tasks?$/i.test(label)) continue
+    // These are stored per lower-board column, not ordinary task-subtask rows.
+    if (label === 'Eigene zusätzliche Subtasks') {
+      extraRows.push({ label, values: phases.map(phase => ({ phase: phase.title, text: row[phase.column] || '' })).filter(item => item.text.trim()) })
+      continue
+    }
     if (/subtasks?/i.test(label)) {
-      const number = label.match(/task\s*(\d+)/i)?.[1]
+      const number = label.match(/task\s*(\d+(?:\.\d+)*)/i)?.[1]
       for (const phase of phases) {
         const content = row[phase.column] || ''
         if (!content.trim()) continue
@@ -108,11 +113,10 @@ export function storyMappingGrid(map) {
   const phases = map.phases.map(phase => {
     const start = column
     const tasks = phase.tasks.map(task => {
-      const number = String(taskNumber)
-      taskNumber++
+      const number = String(taskNumber++)
       return {
         ...task, taskIndex: phase.tasks.indexOf(task), column: column++, displayNumber: number,
-        title: task.title.replace(/^(\*\*)?\d+[.)]\s*/, '$1'),
+        title: task.title.replace(/^\s*(?:\*\*)?\d+(?:\.\d+)*(?:[.)])?(?:\*\*)?\s*/, ''),
         subtasks: task.subtasks.map((text, index) => ({
           number: `${number}.${index + 1}`, subtaskIndex: index,
           text: text.replace(/^\s*(?:[-*]\s+)?(?:\*\*)?\d+\.\d+(?:\.\d+)*\.?(?:\*\*)?\s*[:·–-]?\s+(?=\S)/, ''),
