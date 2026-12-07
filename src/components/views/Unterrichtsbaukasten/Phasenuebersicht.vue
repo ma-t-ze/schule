@@ -1,27 +1,41 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { PhCaretLeft, PhCaretRight, PhCheck, PhClock, PhArrowsIn, PhDeviceMobile, PhEye, PhPresentation, PhEyeSlash, PhPause, PhPlay } from '@phosphor-icons/vue'
+import { PhCheck, PhClock, PhArrowsIn, PhDeviceMobile, PhEye, PhPresentation, PhEyeSlash, PhPause, PhPlay } from '@phosphor-icons/vue'
+import { useRoute } from 'vue-router'
 import PhaseTextEditor from './PhaseTextEditor.vue'
+
+// Zwei Ansichten: Admin (Texte und Dauer bearbeitbar) und Präsentation (nur anzeigen und Timer bedienen)
+const route = useRoute()
+const presenting = computed(() => route.query.ansicht === 'praesentation')
 
 // Deutlich unterscheidbare Phasenfarben, jeweils mit ausreichendem Kontrast zu weißer Schrift.
 const colors = ['#5b3fa8', '#1f7488', '#b5541f', '#3f7a4c', '#a83e63', '#3d5a96']
 const HEADING_MAX = 60
-const TEXT_MAX = 160
 const STORAGE_KEY = 'school-phase-overview-v1'
 // Eigene Texte des Phasenscreens; sie werden nur hier gespeichert und ändern das Storymapping nicht.
 const TEXTS_KEY = 'school-phase-overview-texts-v1'
 const CURRENT_KEY = 'school-phase-overview-current-v1'
 
 const state = ref({ draftId: '', phases: [] })
-// { [draftId]: { [Phasennummer]: { heading?, text? } } }
+// { [draftId]: { [Phasennummer]: { heading?, label?, text? } } }
+// label: eigener Text der kleinen Vorschau oben; ohne eigenen Text wird die Überschrift angezeigt.
 const ownTexts = ref({})
 // Anzeige: eigener Text des Phasenscreens, sonst der Text aus dem Storymapping
 const phases = computed(() => (state.value.phases || []).map((item, index) => ({ ...item, ...ownTexts.value[state.value.draftId]?.[index] })))
 const complete = computed(() => phases.value.length > 0 && phases.value.every(phase => phase.minutes > 0))
 const current = ref(0)
 const phase = computed(() => phases.value[current.value])
-const nextPhase = computed(() => phases.value[current.value + 1])
 const colorOf = index => colors[index % colors.length]
+const labelOf = item => item.label ?? item.heading
+// Vorschaufeld nur so hoch wie sein Text (höchstens zwei Zeilen), damit darunter kein leerer Raum bleibt
+const labelInput = ref(null)
+function fitLabel() {
+  const element = Array.isArray(labelInput.value) ? labelInput.value[0] : labelInput.value
+  if (!element) return
+  element.style.height = 'auto'
+  // Rahmen mitrechnen (box-sizing: border-box)
+  element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`
+}
 
 let channel
 
@@ -37,20 +51,66 @@ function togglePhones() {
 }
 
 // Figma-Präsentation: bildschirmfüllend; nach dem ersten Öffnen bleibt der iframe geladen, damit Minimieren die Folienposition behält.
-const PRESENTATION_URL = 'https://embed.figma.com/proto/NYB9Ik4q7y072VLaMjUBZ9/05_3TGG1_GMT_Gestaltgesetze?node-id=6241-437&scaling=contain&embed-host=share'
-const presentationOpen = ref(false)
+const PRESENTATION_URL = 'https://embed.figma.com/proto/NYB9Ik4q7y072VLaMjUBZ9/05_3TGG1_GMT_Gestaltgesetze?node-id=6241-437&scaling=contain&footer=false&hotspot-hints=false&device-frame=false&viewport-controls=false&embed-host=share'
+// Zwei Ansichten mit demselben iframe: 'full' (ganzes Fenster) oder 'stage' (im großen Phasenfeld).
+// Es wird nur die Position geändert, nicht der iframe verschoben, damit Figma nicht neu lädt.
+const presentationMode = ref(null)
+const presentationOpen = computed(() => presentationMode.value !== null)
 const presentationLoaded = ref(false)
-const presentationButton = ref(null)
+const stagePresentationButton = ref(null)
 const minimizeButton = ref(null)
-function openPresentation() {
+const stageEl = ref(null)
+const stageRect = ref(null)
+let stageObserver
+let openedFrom = null
+function measureStage() {
+  const rect = stageEl.value?.getBoundingClientRect()
+  stageRect.value = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null
+}
+// Präsentation direkt im Vollbildmodus des Browsers öffnen (muss im Klick selbst angefordert werden)
+const presentationEl = ref(null)
+function openPresentation(mode = 'full', origin = stagePresentationButton) {
+  openedFrom = origin
   presentationLoaded.value = true
-  presentationOpen.value = true
+  presentationMode.value = mode === 'stage' && stageEl.value ? 'stage' : 'full'
+  if (presentationMode.value === 'full' && presentationEl.value) {
+    const element = presentationEl.value
+    element.style.display = ''
+    const request = element.requestFullscreen?.() ?? element.webkitRequestFullscreen?.()
+    // Ohne Vollbild-Erlaubnis bleibt die fensterfüllende Ansicht
+    request?.catch?.(() => {})
+  }
+  if (presentationMode.value === 'stage') {
+    measureStage()
+    stageObserver?.disconnect()
+    stageObserver = new ResizeObserver(measureStage)
+    stageObserver.observe(stageEl.value)
+  }
   nextTick(() => minimizeButton.value?.focus())
 }
 function minimizePresentation() {
-  presentationOpen.value = false
-  nextTick(() => presentationButton.value?.focus())
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+  else if (document.webkitFullscreenElement) document.webkitExitFullscreen?.()
+  presentationMode.value = null
+  stageObserver?.disconnect()
+  nextTick(() => openedFrom?.value?.focus())
 }
+// Vollbild per Esc oder Browser verlassen: Präsentation schließen
+function onFullscreenChange() {
+  if (!document.fullscreenElement && !document.webkitFullscreenElement && presentationMode.value === 'full') minimizePresentation()
+}
+function onViewportChange() { if (presentationMode.value === 'stage') measureStage() }
+// Phasenwechsel kann die Lage des Phasenfelds verschieben
+watch(current, () => { if (presentationMode.value === 'stage') nextTick(measureStage) })
+// Rand, in dem die Phasenfarbe um die Präsentation sichtbar bleibt
+const STAGE_INSET = 24
+const presentationStyle = computed(() => presentationMode.value === 'stage' && stageRect.value
+  ? (() => {
+      // Bildfüllend über den Phasenspalten; der Rand zeigt die Farbe der aktuellen Phase
+      const { top, left, width, height } = stageRect.value
+      return { top: `${top}px`, left: `${left}px`, width: `${width}px`, height: `${height}px`, right: 'auto', bottom: 'auto', borderWidth: `${STAGE_INSET}px`, borderColor: colorOf(current.value) }
+    })()
+  : {})
 
 function edit(index, type, value) {
   if (!phases.value[index]) return
@@ -65,6 +125,8 @@ function edit(index, type, value) {
   const draft = state.value.draftId
   const forDraft = { ...ownTexts.value[draft] }
   forDraft[index] = { ...forDraft[index], [type]: value }
+  // Vorschau und große Überschrift sind getrennt: Wird die Überschrift geändert, behält die Vorschau ihren bisherigen Text.
+  if (type === 'heading' && forDraft[index].label === undefined) forDraft[index].label = labelOf(phases.value[index])
   ownTexts.value = { ...ownTexts.value, [draft]: forDraft }
   try { localStorage.setItem(TEXTS_KEY, JSON.stringify(ownTexts.value)) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
 }
@@ -99,9 +161,16 @@ function onOutsidePointer(event) {
   if (durationOpen.value && !durationEl.value?.contains(event.target)) closeDuration()
 }
 watch(current, () => closeDuration())
+watch([current, phases], () => nextTick(fitLabel), { flush: 'post' })
 
 function onKey(event) {
-  if (presentationOpen.value) { if (event.key === 'Escape') minimizePresentation(); return }
+  if (presentationOpen.value && event.key === 'Escape') { minimizePresentation(); return }
+  // Tastenkürzel: P öffnet die Präsentation, S schließt sie (nicht beim Tippen in Eingabefeldern)
+  const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest?.('input, textarea, [contenteditable="true"]')
+  if (plainKey && event.key.toLowerCase() === 's' && presentationOpen.value) { minimizePresentation(); event.preventDefault(); return }
+  if (plainKey && event.key.toLowerCase() === 'p' && !presentationOpen.value && phases.value.length) { openPresentation('full', stagePresentationButton); event.preventDefault(); return }
+  // Im ganzen Fenster steuern die Tasten nur die Präsentation; im Phasenfeld bleiben Phasen und Timer bedienbar.
+  if (presentationMode.value === 'full') return
   if (event.target.closest?.('input, textarea, [contenteditable="true"], [role="slider"]')) return
   if (event.key === 'ArrowRight' || event.key === 'PageDown') { go(current.value + 1); event.preventDefault() }
   if (event.key === 'ArrowLeft' || event.key === 'PageUp') { go(current.value - 1); event.preventDefault() }
@@ -133,27 +202,75 @@ const elapsed = computed(() => elapsedBefore.value + (running.value ? now.value 
 const phaseMs = computed(() => (phase.value?.minutes || 0) * 60000)
 const remainingMs = computed(() => Math.max(0, phaseMs.value - elapsed.value))
 const timeUp = computed(() => phaseMs.value > 0 && elapsed.value > 0 && remainingMs.value === 0)
-// Restzeit als Minuten:Sekunden, aufgerundet (die laufende Sekunde zählt noch); vergangene Zeit abgerundet
-const remainingLabel = computed(() => {
+// Restzeit als Minuten:Sekunden, aufgerundet (die laufende Sekunde zählt noch)
+const remainingClock = computed(() => {
   const seconds = Math.ceil(remainingMs.value / 1000)
-  return `noch ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} Min.`
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 })
+// Letzte Minute: dezente Warnung in der Timer-Kapsel
+// Timer nur in den Phasen Erarbeitung und Anwendung (erkannt an Überschrift oder Vorschautext)
+const TIMER_PHASE = /erarbeitung|anwendung/i
+// Zusätzlicher Text nur in Erarbeitung und Besprechung; sichtbar ausschließlich in der aktiven Phase
+const TEXT_PHASE = /erarbeitung|besprechung/i
+const hasText = computed(() => Boolean(phase.value) && TEXT_PHASE.test(`${phase.value.heading || ''} ${labelOf(phase.value) || ''}`))
+const hasTimer = computed(() => Boolean(phase.value) && TIMER_PHASE.test(`${phase.value.heading || ''} ${labelOf(phase.value) || ''}`))
+const lastMinute = computed(() => elapsed.value > 0 && remainingMs.value > 0 && remainingMs.value <= 60000)
 const elapsedMinutes = computed(() => Math.min(phase.value?.minutes || 0, Math.floor(elapsed.value / 60000)))
 function toggleTimer() {
-  if (!phaseMs.value) return
+  if (!phaseMs.value || !hasTimer.value) return
   if (running.value) { elapsedBefore.value = elapsed.value; running.value = false }
   else { startedAt.value = Date.now(); now.value = startedAt.value; running.value = true }
 }
 function resetTimer() { running.value = false; elapsedBefore.value = 0 }
 
-// Zeitanzeige je Phase ein- und ausblenden; in Phase 1 (Einstieg) und Phase 3 zu Beginn verborgen.
-const HIDDEN_AT_START = [0, 2]
+// Zeitbalken am unteren Rand der aktiven Phase: wächst mit der Zeit und lässt sich verschieben.
+// Ein laufender Timer läuft von der neuen Position weiter.
+const dragging = ref(false)
+function setElapsed(ms) {
+  elapsedBefore.value = Math.max(0, Math.min(phaseMs.value, ms))
+  if (running.value) { startedAt.value = Date.now(); now.value = startedAt.value }
+}
+function dragTo(event) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  if (rect.width) setElapsed(((event.clientX - rect.left) / rect.width) * phaseMs.value)
+}
+function startDrag(event) {
+  if (!phaseMs.value || event.button > 0) return
+  event.preventDefault()
+  event.currentTarget.setPointerCapture?.(event.pointerId)
+  dragging.value = true
+  dragTo(event)
+}
+function moveDrag(event) { if (dragging.value) dragTo(event) }
+function endDrag() { dragging.value = false }
+function onTrackKey(event) {
+  const minute = 60000
+  const steps = { ArrowRight: minute, ArrowUp: minute, ArrowLeft: -minute, ArrowDown: -minute }
+  if (event.key in steps) setElapsed(elapsed.value + steps[event.key])
+  else if (event.key === 'Home') setElapsed(0)
+  else if (event.key === 'End') setElapsed(phaseMs.value)
+  else return
+  event.preventDefault()
+}
+
+// Zeitanzeige je Phase ein- und ausblenden; zu Beginn überall verborgen.
 const timeVisibility = ref({})
-const timeVisible = computed(() => timeVisibility.value[current.value] ?? !HIDDEN_AT_START.includes(current.value))
+const timeVisible = computed(() => timeVisibility.value[current.value] ?? false)
 function toggleTimeVisible() { timeVisibility.value = { ...timeVisibility.value, [current.value]: !timeVisible.value } }
 watch(() => state.value.draftId, () => { timeVisibility.value = {} })
 
+// Änderungen aus dem anderen Fenster (z. B. Admin-Ansicht) sofort übernehmen
+function onStorage(event) {
+  if (event.key !== TEXTS_KEY) return
+  try { ownTexts.value = JSON.parse(event.newValue) || {} } catch { /* Bisherige Texte behalten. */ }
+}
 onMounted(() => {
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange)
+  window.addEventListener('storage', onStorage)
+  window.addEventListener('resize', fitLabel)
+  window.addEventListener('resize', onViewportChange)
+  window.addEventListener('scroll', onViewportChange, { passive: true })
   document.addEventListener('pointerdown', onOutsidePointer)
   try { state.value = JSON.parse(localStorage.getItem(STORAGE_KEY)) || state.value } catch { /* Leer starten. */ }
   try { ownTexts.value = JSON.parse(localStorage.getItem(TEXTS_KEY)) || {} } catch { /* Ohne eigene Texte starten. */ }
@@ -174,6 +291,13 @@ onMounted(() => {
   frameId = requestAnimationFrame(frame)
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
+  window.removeEventListener('storage', onStorage)
+  window.removeEventListener('resize', fitLabel)
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange)
+  stageObserver?.disconnect()
   channel?.close()
   window.removeEventListener('keydown', onKey)
   clearInterval(ticker)
@@ -188,16 +312,6 @@ onBeforeUnmount(() => {
     <header class="top">
       <div class="title">
         <h1>Phasenüberblick</h1>
-        <button
-          ref="presentationButton"
-          type="button"
-          class="icon-button"
-          aria-label="Präsentation öffnen"
-          title="Präsentation öffnen"
-          @click="openPresentation"
-        >
-          <PhPresentation :size="22" weight="bold" />
-        </button>
         <button
           type="button"
           class="phones"
@@ -217,143 +331,181 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <!-- Fortschrittsleiste: erledigt · jetzt · kommt noch -->
-      <nav class="timeline" aria-label="Ablauf der Unterrichtsphasen">
-        <button
-          v-for="(item, index) in phases"
-          :key="index"
-          type="button"
-          class="segment"
-          :class="{ done: index < current, active: index === current, upcoming: index > current }"
-          :style="{ '--color': colorOf(index), flex: `${complete ? item.minutes : 1} 1 0%` }"
-          :aria-current="index === current ? 'step' : undefined"
-          :aria-label="`Phase ${index + 1}: ${item.heading}${index < current ? ', erledigt' : index === current ? ', aktuelle Phase' : ''}`"
-          @click="go(index)"
-        >
-          <span v-if="index === current" class="now">Jetzt</span>
-          <span class="segment-number">
-            <PhCheck v-if="index < current" :size="24" weight="bold" />
-            <template v-else>{{ index + 1 }}</template>
-          </span>
-          <span class="segment-heading">{{ item.heading }}</span>
-          <span v-if="index === current && elapsed > 0" class="segment-progress" />
-        </button>
+      <nav ref="stageEl" class="timeline" aria-label="Ablauf der Unterrichtsphasen">
+        <template v-for="(item, index) in phases" :key="index">
+          <!-- Aktive Phase: Vorschautext direkt bearbeitbar, unabhängig von der großen Überschrift -->
+          <div
+            v-if="index === current"
+            class="segment active"
+            :style="{ '--color': colorOf(index), flex: `${complete ? item.minutes : 1} 1 0%` }"
+            aria-current="step"
+          >
+            <span class="segment-top"><span class="segment-number">{{ index + 1 }}</span><span class="now">Jetzt</span></span>
+            <span v-if="presenting" class="segment-heading">{{ labelOf(item) }}</span>
+            <textarea
+              v-else
+              class="segment-heading segment-input"
+              ref="labelInput"
+              rows="1"
+              :value="labelOf(item)"
+              :maxlength="HEADING_MAX"
+              :aria-label="`Vorschautext von Phase ${index + 1}`"
+              title="Vorschautext bearbeiten"
+              @input="edit(index, 'label', $event.target.value); fitLabel()"
+              @keydown.enter.prevent="$event.target.blur()"
+            />
+              <PhaseTextEditor
+                v-if="hasText && (!presenting || phase.text)"
+                :key="`${state.draftId}-${current}`"
+                class="segment-text"
+                :model-value="phase.text || ''"
+                :label="`Text für Phase ${current + 1}`"
+                :placeholder="presenting ? '' : 'Text für diese Phase eingeben …'"
+                :readonly="presenting"
+                @update:model-value="edit(current, 'text', $event)"
+              />
+            <!-- Unterer Bereich der aktiven Phase: Timer links, Dauer und Präsentation rechts -->
+            <div class="segment-bottom">
+                <!-- Timer-Kapsel direkt in der Phase, nur bei Erarbeitung und Anwendung -->
+                <div
+                  v-if="phase.minutes && hasTimer"
+                  class="timer-capsule"
+                  :class="{ running, 'last-minute': lastMinute && !timeUp, up: timeUp }"
+                  role="group"
+                  aria-label="Timer"
+                >
+                  <button
+                    type="button"
+                    class="capsule-button"
+                    :aria-label="running ? 'Timer anhalten' : 'Timer starten'"
+                    :title="running ? 'Anhalten (Leertaste)' : 'Starten (Leertaste)'"
+                    @click="toggleTimer"
+                  >
+                    <PhPause v-if="running" :size="22" weight="fill" /><PhPlay v-else :size="22" weight="fill" />
+                  </button>
+                  <span v-if="timeVisible" class="capsule-time" aria-live="off">
+                    <template v-if="timeUp">Zeit um</template>
+                    <template v-else><span class="sr-only">noch </span>{{ remainingClock }}<small> Min.</small></template>
+                  </span>
+                  <button
+                    type="button"
+                    class="capsule-button"
+                    :aria-pressed="timeVisible"
+                    :aria-label="timeVisible ? 'Zeit ausblenden' : 'Zeit einblenden'"
+                    :title="timeVisible ? 'Zeit ausblenden' : 'Zeit einblenden'"
+                    @click="toggleTimeVisible"
+                  >
+                    <PhEye v-if="timeVisible" :size="20" weight="bold" /><PhEyeSlash v-else :size="20" weight="bold" />
+                  </button>
+                  <span v-if="elapsed > 0" class="capsule-progress" aria-hidden="true" />
+                </div>
+                <div class="tools"><!-- Dauer und Präsentation direkt in der aktiven Phase -->
+                  <!-- Dauer hinter Uhr-Symbol -->
+                  <div v-if="!presenting" ref="durationEl" class="duration">
+                    <label v-if="durationOpen" class="duration-pop">
+                      Dauer
+                      <input
+                        ref="durationInput"
+                        type="number" min="1" max="720" step="1"
+                        :value="phase.minutes ?? ''"
+                        :aria-label="`Dauer für Phase ${current + 1} in Minuten`"
+                        @input="edit(current, 'minutes', $event.target.value)"
+                        @keydown.enter.prevent="closeDuration(true)"
+                        @keydown.esc.prevent="closeDuration(true)"
+                      />
+                      Min.
+                    </label>
+                    <button
+                      ref="durationButton"
+                      type="button"
+                      class="clock"
+                      :class="{ open: durationOpen }"
+                      :aria-expanded="durationOpen"
+                      :aria-label="`Dauer festlegen${phase.minutes ? ` (${phase.minutes} Min.)` : ''}`"
+                      title="Dauer festlegen"
+                      @click="durationOpen ? closeDuration() : openDuration()"
+                    >
+                      <PhClock :size="22" weight="bold" />
+                    </button>
+                  </div>
+                  <button
+                    ref="stagePresentationButton"
+                    type="button"
+                    class="clock"
+                    aria-label="Präsentation in dieser Phase öffnen"
+                    title="Präsentation öffnen (P)"
+                    @click="openPresentation('full', stagePresentationButton)"
+                  >
+                    <PhPresentation :size="22" weight="bold" />
+                  </button>
+                </div>
+            </div>
+            <div
+              v-if="phase.minutes && hasTimer"
+              class="time-track"
+              :class="{ dragging, up: timeUp && !dragging }"
+              role="slider"
+              tabindex="0"
+              aria-label="Vergangene Zeit"
+              :aria-valuemin="0"
+              :aria-valuemax="phase.minutes"
+              :aria-valuenow="elapsedMinutes"
+              :aria-valuetext="`${elapsedMinutes} von ${phase.minutes} Minuten vergangen`"
+              title="Ziehen, um die Zeit anzupassen"
+              @pointerdown="startDrag"
+              @pointermove="moveDrag"
+              @pointerup="endDrag"
+              @pointercancel="endDrag"
+              @keydown="onTrackKey"
+            ><span class="time-fill" /></div>
+          </div>
+          <button
+            v-else
+            type="button"
+            class="segment"
+            :class="{ done: index < current, upcoming: index > current }"
+            :style="{ '--color': colorOf(index), flex: `${complete ? item.minutes : 1} 1 0%` }"
+            :aria-label="`Phase ${index + 1}: ${labelOf(item)}${index < current ? ', erledigt' : ''}`"
+            @click="go(index)"
+          >
+            <span class="segment-number">
+              <PhCheck v-if="index < current" :size="20" weight="bold" />
+              <template v-else>{{ index + 1 }}</template>
+            </span>
+            <span class="segment-heading">{{ labelOf(item) }}</span>
+          </button>
+        </template>
       </nav>
 
       <!-- Aktuelle Phase -->
       <p class="sr-only" aria-live="polite">{{ announcement }}</p>
-      <section
-        class="stage"
-        :style="{ '--color': colorOf(current) }"
-        role="group"
-        :aria-label="phase.minutes && elapsed ? `Phase ${current + 1}, ${elapsedMinutes} von ${phase.minutes} Minuten vergangen` : `Phase ${current + 1}`"
-      >
-        <input
-          class="stage-heading"
-          :value="phase.heading"
-          :maxlength="HEADING_MAX"
-          :aria-label="`Überschrift von Phase ${current + 1}`"
-          @input="edit(current, 'heading', $event.target.value)"
-        />
-
-        <PhaseTextEditor
-          :key="`${state.draftId}-${current}`"
-          :model-value="phase.text || ''"
-          :maxlength="TEXT_MAX"
-          :label="`Arbeitsauftrag für Phase ${current + 1}`"
-          @update:model-value="edit(current, 'text', $event)"
-        />
-
-        <div class="stage-footer">
-          <div class="timer" :class="{ up: timeUp }">
-            <template v-if="phase.minutes">
-              <span class="time-block" :class="{ hidden: !timeVisible }" :aria-hidden="!timeVisible">
-                <span class="time" aria-live="off">{{ timeUp ? 'Zeit um' : remainingLabel }}</span>
-              </span>
-              <button
-                type="button"
-                class="play"
-                :aria-label="running ? 'Timer anhalten' : 'Timer starten'"
-                :title="running ? 'Anhalten (Leertaste)' : 'Starten (Leertaste)'"
-                @click="toggleTimer"
-              >
-                <PhPause v-if="running" :size="22" weight="fill" /><PhPlay v-else :size="22" weight="fill" />
-              </button>
-              <button
-                type="button"
-                class="play"
-                :aria-pressed="timeVisible"
-                :aria-label="timeVisible ? 'Zeit ausblenden' : 'Zeit einblenden'"
-                :title="timeVisible ? 'Zeit ausblenden' : 'Zeit einblenden'"
-                @click="toggleTimeVisible"
-              >
-                <PhEye v-if="timeVisible" :size="22" weight="bold" /><PhEyeSlash v-else :size="22" weight="bold" />
-              </button>
-            </template>
-            <!-- Dauer hinter Uhr-Symbol -->
-            <div ref="durationEl" class="duration">
-              <label v-if="durationOpen" class="duration-pop">
-                Dauer
-                <input
-                  ref="durationInput"
-                  type="number" min="1" max="720" step="1"
-                  :value="phase.minutes ?? ''"
-                  :aria-label="`Dauer für Phase ${current + 1} in Minuten`"
-                  @input="edit(current, 'minutes', $event.target.value)"
-                  @keydown.enter.prevent="closeDuration(true)"
-                  @keydown.esc.prevent="closeDuration(true)"
-                />
-                Min.
-              </label>
-              <button
-                ref="durationButton"
-                type="button"
-                class="clock"
-                :class="{ open: durationOpen }"
-                :aria-expanded="durationOpen"
-                :aria-label="`Dauer festlegen${phase.minutes ? ` (${phase.minutes} Min.)` : ''}`"
-                title="Dauer festlegen"
-                @click="durationOpen ? closeDuration() : openDuration()"
-              >
-                <PhClock :size="22" weight="bold" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Steuerung und Ausblick -->
-      <footer class="controls">
-        <button type="button" class="nav" :disabled="current === 0" @click="go(current - 1)">
-          <PhCaretLeft :size="20" weight="bold" /> Zurück
-        </button>
-        <button type="button" class="nav primary" :disabled="!nextPhase" :style="{ '--color': nextPhase ? colorOf(current + 1) : undefined }" @click="go(current + 1)">
-          Weiter <PhCaretRight :size="20" weight="bold" />
-        </button>
-      </footer>
     </template>
 
     <!-- Figma-Präsentation -->
     <div
-      v-if="presentationLoaded"
       v-show="presentationOpen"
+      ref="presentationEl"
       class="presentation"
+      :class="{ 'in-stage': presentationMode === 'stage' }"
+      :style="presentationStyle"
       role="dialog"
-      aria-modal="true"
+      :aria-modal="presentationMode === 'full'"
       aria-label="Präsentation"
     >
-      <div class="presentation-bar">
+      <div class="presentation-bar" :style="{ background: colorOf(current) }">
         <button
           ref="minimizeButton"
           type="button"
           class="icon-button"
           aria-label="Präsentation minimieren"
-          title="Präsentation minimieren (Esc)"
+          title="Präsentation schließen (S oder Esc)"
           @click="minimizePresentation"
         >
           <PhArrowsIn :size="22" weight="bold" />
         </button>
       </div>
-      <iframe class="presentation-frame" :src="PRESENTATION_URL" title="Figma-Präsentation" allowfullscreen />
+      <!-- Figmas Vollbild-Symbol oben rechts und Seitenzähler unten mittig liegen außerhalb des sichtbaren Ausschnitts -->
+      <div class="presentation-viewport"><iframe v-if="presentationLoaded" class="presentation-frame" :src="PRESENTATION_URL" title="Figma-Präsentation" allowfullscreen /></div>
     </div>
   </main>
 </template>
@@ -367,8 +519,9 @@ onBeforeUnmount(() => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: clamp(16px, 2.5vh, 28px);
+  gap: clamp(8px, 1.4vh, 14px);
   padding: clamp(16px, 3vw, 48px);
+  padding-top: 20px;
   background: #f4f7f5;
   color: var(--text);
   font: 16px/1.45 system-ui, sans-serif;
@@ -378,8 +531,8 @@ button { font: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
 
 /* Kopfzeile */
-.top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
-h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-bottom: 8px; }
+h1 { margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.02em; }
 .title { display: flex; align-items: center; gap: 12px; }
 .icon-button { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: #fff; color: var(--text); transition: background-color 0.2s; }
 .icon-button:hover { background: #eef1ef; }
@@ -396,19 +549,23 @@ h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
 
 /* Präsentation: füllt den ganzen Bildschirm, oben nur die Minimieren-Leiste */
 .presentation { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: #1e1e1e; }
-.presentation-bar { flex: none; display: flex; justify-content: flex-end; padding: 6px 8px; }
-.presentation-frame { flex: 1; width: 100%; min-height: 0; border: 0; }
+.presentation-bar { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 8px; transition: background-color 0.4s; }
+.presentation.in-stage { box-sizing: border-box; border-style: solid; border-radius: 4px; overflow: hidden; z-index: 50; transition: border-color 0.4s; }
+.presentation.in-stage .presentation-bar { justify-content: flex-end; }
+.presentation-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.presentation-frame { position: absolute; top: -48px; left: 0; width: 100%; height: calc(100% + 104px); border: 0; }
 .empty { color: var(--muted); font-size: 18px; }
 
 /* Fortschrittsleiste */
-.timeline { display: flex; gap: 6px; padding-top: 30px; }
+.timeline { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 6px; padding-top: 10px; }
 .segment {
   position: relative;
   min-width: 0;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 16px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 4px;
   background: var(--color);
@@ -418,33 +575,40 @@ h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
 }
 .segment.done { opacity: 0.38; }
 .segment.upcoming { opacity: 0.72; }
-.segment.active { transform: translateY(-4px); box-shadow: 0 8px 18px color-mix(in srgb, var(--color) 45%, transparent); }
+.segment.active { transform: translateY(-10px); box-shadow: 0 8px 18px color-mix(in srgb, var(--color) 45%, transparent); }
 .segment:hover:not(.active) { opacity: 0.9; }
 .segment:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 .segment-number {
   flex: none;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: #ffffff33;
   font-weight: 800;
-  font-size: 20px;
+  font-size: 17px;
 }
 .segment-heading { min-width: 0; font-weight: 700; font-size: clamp(18px, 1.7vw, 26px); line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.segment-top { display: flex; align-items: center; gap: 10px; }
 .now {
-  position: absolute;
-  bottom: 100%;
-  left: 0;
-  margin-bottom: 6px;
-  color: var(--color);
-  font-size: clamp(14px, 1.1vw, 18px);
+  color: #fff;
+  font-size: clamp(13px, 1vw, 16px);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
-.segment-progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; background: #fff; border-radius: 0 0 0 4px; transform: scaleX(var(--p, 0)); transform-origin: left; will-change: transform; }
+.segment-input { flex: none; max-height: calc(2.4em + 8px); line-height: 1.2; width: calc(100% + 12px); padding: 2px 6px; margin: -2px -6px; border: 2px dashed transparent; border-radius: 4px; background: transparent; color: inherit; font-family: inherit; resize: none; outline: 0; display: block; overflow: hidden; }
+.segment-input:hover { border-color: #ffffff55; }
+.segment-input:focus { border-color: #fff; background: #ffffff14; }
+.segment.active:has(.time-track) { padding-bottom: 30px; }
+.segment-text { width: 100%; margin-top: 10px; }
+.segment-text :deep(.editable) { min-height: 3em; margin-left: -8px; font-size: clamp(16px, 1.5vw, 24px); }
+.time-track { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; overflow: hidden; border-radius: 0 0 4px 4px; background: #ffffff33; cursor: ew-resize; touch-action: none; outline: 0; }
+.time-fill { position: absolute; inset: 0; background: #fff; transform: scaleX(var(--p, 0)); transform-origin: left; will-change: transform; }
+.time-track:hover, .time-track.dragging { background: #ffffff4d; }
+.time-track:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.time-track.up .time-fill { animation: pulse 1.2s ease-in-out infinite; }
 
 /* Aktuelle Phase */
 .stage {
@@ -456,6 +620,7 @@ h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
   gap: clamp(12px, 2vh, 24px);
   min-height: 0;
   padding: clamp(20px, 4vw, 56px);
+  padding-top: clamp(10px, 1.5vw, 20px);
   border-radius: 4px;
   background: var(--color);
   color: #fff;
@@ -473,25 +638,47 @@ h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
 }
 .stage input:hover { border-color: #ffffff55; }
 .stage input:focus { border-color: #fff; background: #ffffff14; }
-.stage-heading { padding: 4px 8px; margin-left: -10px; font-size: clamp(32px, 5.5vw, 72px) !important; font-weight: 800 !important; line-height: 1.1 !important; letter-spacing: -0.02em; }
-.stage-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
-.timer { display: flex; align-items: center; gap: 8px; }
-.time-block { display: flex; flex-direction: column; margin-right: 8px; }
-.time-block.hidden { visibility: hidden; }
-.time { font-size: clamp(28px, 3.5vw, 44px); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stage-heading.static { margin: 0 0 0 -10px; border: 2px dashed transparent; overflow-wrap: anywhere; }
+.stage-heading { padding: 4px 8px; margin-left: -10px; font-size: clamp(22px, 3.85vw, 50px) !important; font-weight: 800 !important; line-height: 1.1 !important; letter-spacing: -0.02em; }
+.stage-header { display: flex; align-items: flex-start; gap: 16px; }
+.stage-header .stage-heading { flex: 1; min-width: 0; }
+.stage-footer { display: flex; justify-content: flex-end; align-items: center; margin-top: auto; }
+.segment-bottom { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 8px; width: 100%; margin-top: auto; padding-top: 8px; }
+.tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
-.timer.up .time { animation: pulse 1.2s ease-in-out infinite; }
+/* Timer-Kapsel */
+.timer-capsule {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #ffffff2e;
+  color: #fff;
+  transition: background-color 0.3s, color 0.3s;
+}
+.capsule-button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: inherit; transition: background-color 0.2s; }
+.capsule-button:hover { background: #ffffff33; }
+.capsule-button:focus-visible { outline: 3px solid currentColor; outline-offset: -3px; }
+.capsule-time { padding: 0 6px; font-size: clamp(26px, 3vw, 40px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.capsule-time small { font-size: 0.5em; font-weight: 700; opacity: 0.85; }
+.capsule-progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: currentColor; opacity: 0.7; transform: scaleX(var(--p, 0)); transform-origin: left; will-change: transform; }
+.timer-capsule.last-minute { background: #fff; color: var(--color); }
+.timer-capsule.last-minute .capsule-button:hover { background: color-mix(in srgb, var(--color) 12%, transparent); }
+.timer-capsule.up .capsule-time { animation: pulse 1.2s ease-in-out infinite; }
+
 @keyframes pulse { 50% { opacity: 0.45; } }
 .duration { position: relative; }
-.play { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #ffffff2e; color: #fff; transition: background-color 0.2s; }
-.play:hover { background: #ffffff4d; }
-.play:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .clock { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #ffffff2e; color: #fff; transition: background-color 0.2s; }
 .clock:hover, .clock.open { background: #ffffff4d; }
 .clock:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .duration-pop {
   position: absolute;
-  left: 0;
+  right: 0;
   bottom: calc(100% + 8px);
   display: flex;
   align-items: center;
@@ -505,33 +692,14 @@ h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
   white-space: nowrap;
   box-shadow: 0 6px 20px #0003;
 }
-.stage .duration-pop input { width: 72px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: #fff; color: var(--text); text-align: center; }
-.stage .duration-pop input:hover, .stage .duration-pop input:focus { border-color: var(--color); background: #fff; }
-
-/* Steuerung */
-.controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.nav {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 18px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: #fff;
-  color: var(--text);
-  font-weight: 650;
-}
-.nav:disabled { opacity: 0.4; }
-.nav.primary { border-color: var(--color, #441daf); background: var(--color, #441daf); color: #fff; }
-.nav:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.segment .duration-pop input { width: 72px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 4px; background: #fff; color: var(--text); text-align: center; }
+.segment .duration-pop input:hover, .segment .duration-pop input:focus { border-color: var(--color); background: #fff; }
 
 @media (max-width: 700px) {
   .timeline { flex-wrap: wrap; }
-  .segment { flex: 1 1 100% !important; }
+  .segment { flex: 1 1 100% !important; flex-direction: row; align-items: center; }
   .segment.active { transform: none; }
-  .now { position: static; margin: 0 0 0 auto; order: 3; color: #fff; }
   .timeline { padding-top: 0; }
-  .controls { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .overview * { transition: none !important; animation: none !important; }

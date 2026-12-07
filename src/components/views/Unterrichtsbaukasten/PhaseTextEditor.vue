@@ -6,9 +6,12 @@ import { boldToHtml, domToRuns, normalizeDomChars, parseBold, plainLength, runsT
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
-  maxlength: { type: Number, default: 160 },
+  // Ohne Angabe gibt es keine Längenbegrenzung
+  maxlength: { type: Number, default: Infinity },
   placeholder: { type: String, default: '' },
-  label: { type: String, default: '' }
+  label: { type: String, default: '' },
+  // Präsentationsansicht: Text nur anzeigen
+  readonly: Boolean
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -145,8 +148,8 @@ defineExpose({ focus: () => nextTick(() => editor.value?.focus()) })
 </script>
 
 <template>
-  <div class="phase-text-editor" :class="{ focused }">
-    <div class="toolbar" role="toolbar" :aria-label="`Formatierung für ${label}`">
+  <div class="phase-text-editor" :class="{ focused, readonly }">
+    <div v-if="!readonly" class="toolbar" role="toolbar" :aria-label="`Formatierung für ${label}`">
       <button
         type="button"
         class="bold-button"
@@ -164,8 +167,9 @@ defineExpose({ focus: () => nextTick(() => editor.value?.focus()) })
       <div
         ref="editor"
         class="editable"
-        contenteditable="true"
-        role="textbox"
+        :contenteditable="readonly ? 'false' : 'true'"
+        :role="readonly ? undefined : 'textbox'"
+        :aria-readonly="readonly || undefined"
         aria-multiline="true"
         aria-live="off"
         :aria-label="label"
@@ -181,7 +185,7 @@ defineExpose({ focus: () => nextTick(() => editor.value?.focus()) })
         @focus="focused = true; updateBoldState()"
         @blur="focused = false; boldActive = false"
       />
-      <span class="counter" :class="{ over: length > maxlength }" aria-hidden="true">{{ length > maxlength ? `Zu lang – bitte kürzen: ${length}/${maxlength}` : `${length}/${maxlength}` }}</span>
+      <span v-if="Number.isFinite(maxlength)" class="counter" :class="{ over: length > maxlength }" aria-hidden="true">{{ length > maxlength ? `Zu lang – bitte kürzen: ${length}/${maxlength}` : `${length}/${maxlength}` }}</span>
     </div>
   </div>
 </template>
@@ -210,6 +214,7 @@ defineExpose({ focus: () => nextTick(() => editor.value?.focus()) })
 }
 .editable :deep(strong), .editable :deep(b) { font-weight: 800; }
 .editable:hover { border-color: #ffffff55; }
+.readonly .editable, .readonly .editable:hover { border-color: transparent; cursor: default; }
 .editable:focus { border-color: #fff; background: #ffffff14; }
 .editable:empty::before { content: attr(data-placeholder); color: #ffffffa6; pointer-events: none; }
 .bold-button {

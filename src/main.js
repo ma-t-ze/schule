@@ -63,6 +63,12 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
+    path: '/3tgg12/einpunktperspektive-produktdesign',
+    name: '3tgg12-einpunktperspektive-produktdesign',
+    component: () => import('./components/views/TGG12/EinpunktperspektiveProduktdesign.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/3tgg12_Admin',
     name: '3tgg12-admin',
     component: () => import('./components/views/TGG12/TGG12.vue'),

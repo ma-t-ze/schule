@@ -455,7 +455,8 @@ async function submit(type) {
   } catch (cause) { busy.value = false; error.value = cause.message }
 }
 const phaseChannel = new BroadcastChannel('school-phase-overview-v1')
-let phaseOverviewWindow = null
+// Je Ansicht ein eigenes Fenster: Admin (bearbeiten) und Präsentation (nur anzeigen)
+const phaseOverviewWindows = {}
 function publishPhaseOverview() {
   const phases = storyBoard.value?.phaseOverview || []
   const payload = { type: 'state', draftId: activeDraftId.value, phases: phases.map(phase => ({ ...phase })) }
@@ -470,11 +471,12 @@ phaseChannel.onmessage = event => {
   // Nur die Dauer wird übernommen; Text und Überschrift des Phasenscreens ändern das Storymapping nicht
   if (data.type === 'minutes') storyBoard.value?.setPhaseMinutes(data.index, data.value)
 }
-function openPhaseOverview() {
+function openPhaseOverview(view = 'admin') {
   publishPhaseOverview()
-  if (phaseOverviewWindow && !phaseOverviewWindow.closed) { phaseOverviewWindow.focus(); return }
-  phaseOverviewWindow = window.open('/unterricht-planen/phasenuebersicht', 'unterricht-phasenuebersicht')
-  if (!phaseOverviewWindow) error.value = 'Das Fenster konnte nicht geöffnet werden. Bitte Pop-ups erlauben.'
+  const open = phaseOverviewWindows[view]
+  if (open && !open.closed) { open.focus(); return }
+  phaseOverviewWindows[view] = window.open(`/unterricht-planen/phasenuebersicht?ansicht=${view}`, `unterricht-phasenuebersicht-${view}`)
+  if (!phaseOverviewWindows[view]) error.value = 'Das Fenster konnte nicht geöffnet werden. Bitte Pop-ups erlauben.'
 }
 watch(() => [storyBoard.value?.phaseOverview, activeDraftId.value, boardVersion.value], () => {
   if (storyBoard.value) publishPhaseOverview()
@@ -857,7 +859,10 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); if (pushTimer)
             <iframe ref="planFrame" :key="`${activeDraftId}-${planVersions.active}-${boardVersion}`" :src="planSrc" :title="activePlanId ? 'Verlaufsplan, Entwurf' : 'Verlaufsplan, Vorlage'" scrolling="no" @load="resizePlanFrame" style="display: block; width: 100%; height: 0; margin-top: 12px; border: 1px solid #dce3dd"></iframe>
           </Panel>
           <Panel header="Phasenübersicht" toggleable style="margin-top: 24px">
-            <Button label="In extra Fenster öffnen" outlined size="small" style="margin-bottom: 12px" @click="openPhaseOverview" />
+            <div class="phase-view-buttons">
+              <Button label="Admin-Ansicht öffnen" outlined size="small" title="Texte, Vorschautexte und Dauer bearbeiten" @click="openPhaseOverview('admin')" />
+              <Button label="Präsentationsansicht öffnen" size="small" title="Für die Klasse: Texte sind schreibgeschützt, Timer und Präsentation bleiben bedienbar" @click="openPhaseOverview('praesentation')" />
+            </div>
             <div class="phase-overview">
               <article v-for="(phase, index) in storyBoard?.phaseOverview || []" :key="index" class="phase-overview-card">
                 <span class="phase-overview-number">{{ index + 1 }} · {{ phase.minutes ? `${phase.minutes} Min.` : 'Dauer offen' }}</span>
@@ -1103,6 +1108,7 @@ label { font-weight: 500; font-size: 14px; line-height: 1.5; overflow-wrap: anyw
 .design-status .help { margin: 0; }
 .design-status :deep(.p-button-label), .review > :deep(.p-button .p-button-label) { white-space: normal; line-height: 1.45; }
 .service-status { font-size: 12px; color: #386146; }
+.phase-view-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .local-only { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fdecd8; color: #8a4b0f; font-size: 12px; font-weight: 600; vertical-align: middle; }
 .sync-status { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .sync-error { color: #a1301f; }

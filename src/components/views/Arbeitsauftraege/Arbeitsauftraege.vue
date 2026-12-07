@@ -32,6 +32,7 @@ const classes = [
     { title: 'Beispiel Arbeitsblatt – Designreferenz', url: '/material/3tgg12/beispiel-arbeitsblatt.pdf', type: 'pdf', folder: 'Arbeitsaufträge', subject: 'Designreferenz' },
     { title: 'Klassenarbeit 01', url: '/3tgg12/klassenarbeit-01', type: 'worksheet' },
     { title: 'Grundlagen der Einpunktperspektive', url: '/3tgg12/grundlagen-einpunktperspektive', type: 'worksheet', subject: 'Räumliche Darstellung' },
+    { title: 'Einpunktperspektive anwenden', url: '/3tgg12/einpunktperspektive-produktdesign', type: 'worksheet', subject: 'Räumliche Darstellung' },
     { title: 'Visuelle Kommunikation mit Punkt und Linie', url: '/material/3tgg12/Visuelle_Kommunikation_mit_Punkt_und_Linie.pdf', type: 'pdf' },
     { title: 'Der Punkt und Punktportraits', url: '/material/3tgg12/Der_Punkt_und_Punktportraits.pdf', type: 'pdf' },
     { title: 'Die Linie und Linienportraits', url: '/material/3tgg12/Die_Linie_und_Linienportraits.pdf', type: 'pdf' },
