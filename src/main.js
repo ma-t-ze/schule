@@ -349,6 +349,13 @@ const routes = [
     meta: { requiresAuth: false }
   },
   {
+    path: '/3tgg2/web-app-gestalten/tutorial/3/:step([1-9])?',
+    name: '3tgg2-figma-tutorial-3',
+    component: () => import('./components/views/TGG2/FigmaDritterSchritt.vue'),
+    props: route => ({ step: Number(route.params.step || 1) }),
+    meta: { requiresAuth: false }
+  },
+  {
     path: '/3tgg2/entwicklung-einer-app-design-thinking',
     name: '3tgg2-design-thinking',
     component: () => import('./components/views/TGG2/DesignThinking.vue'),

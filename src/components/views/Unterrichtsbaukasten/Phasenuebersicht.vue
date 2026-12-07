@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { PhCaretLeft, PhCaretRight, PhCheck, PhClock, PhPause, PhPlay } from '@phosphor-icons/vue'
+import { PhCaretLeft, PhCaretRight, PhCheck, PhClock, PhArrowsIn, PhDeviceMobile, PhEye, PhPresentation, PhEyeSlash, PhPause, PhPlay } from '@phosphor-icons/vue'
 import PhaseTextEditor from './PhaseTextEditor.vue'
 
 // Deutlich unterscheidbare Phasenfarben, jeweils mit ausreichendem Kontrast zu weißer Schrift.
@@ -18,13 +18,39 @@ const ownTexts = ref({})
 // Anzeige: eigener Text des Phasenscreens, sonst der Text aus dem Storymapping
 const phases = computed(() => (state.value.phases || []).map((item, index) => ({ ...item, ...ownTexts.value[state.value.draftId]?.[index] })))
 const complete = computed(() => phases.value.length > 0 && phases.value.every(phase => phase.minutes > 0))
-const total = computed(() => phases.value.reduce((sum, phase) => sum + (phase.minutes || 0), 0))
 const current = ref(0)
 const phase = computed(() => phases.value[current.value])
 const nextPhase = computed(() => phases.value[current.value + 1])
 const colorOf = index => colors[index % colors.length]
 
 let channel
+
+// Handy-Erinnerung: rot mit Frage; nach dem Bestätigen kurz grün, danach nur noch das graue Symbol.
+const phonesState = ref('open') // open | confirmed | done
+let phonesTimer
+function togglePhones() {
+  clearTimeout(phonesTimer)
+  if (phonesState.value === 'open') {
+    phonesState.value = 'confirmed'
+    phonesTimer = setTimeout(() => { phonesState.value = 'done' }, 1500)
+  } else phonesState.value = 'open'
+}
+
+// Figma-Präsentation: bildschirmfüllend; nach dem ersten Öffnen bleibt der iframe geladen, damit Minimieren die Folienposition behält.
+const PRESENTATION_URL = 'https://embed.figma.com/proto/NYB9Ik4q7y072VLaMjUBZ9/05_3TGG1_GMT_Gestaltgesetze?node-id=6241-437&scaling=contain&embed-host=share'
+const presentationOpen = ref(false)
+const presentationLoaded = ref(false)
+const presentationButton = ref(null)
+const minimizeButton = ref(null)
+function openPresentation() {
+  presentationLoaded.value = true
+  presentationOpen.value = true
+  nextTick(() => minimizeButton.value?.focus())
+}
+function minimizePresentation() {
+  presentationOpen.value = false
+  nextTick(() => presentationButton.value?.focus())
+}
 
 function edit(index, type, value) {
   if (!phases.value[index]) return
@@ -75,6 +101,7 @@ function onOutsidePointer(event) {
 watch(current, () => closeDuration())
 
 function onKey(event) {
+  if (presentationOpen.value) { if (event.key === 'Escape') minimizePresentation(); return }
   if (event.target.closest?.('input, textarea, [contenteditable="true"], [role="slider"]')) return
   if (event.key === 'ArrowRight' || event.key === 'PageDown') { go(current.value + 1); event.preventDefault() }
   if (event.key === 'ArrowLeft' || event.key === 'PageUp') { go(current.value - 1); event.preventDefault() }
@@ -106,8 +133,11 @@ const elapsed = computed(() => elapsedBefore.value + (running.value ? now.value 
 const phaseMs = computed(() => (phase.value?.minutes || 0) * 60000)
 const remainingMs = computed(() => Math.max(0, phaseMs.value - elapsed.value))
 const timeUp = computed(() => phaseMs.value > 0 && elapsed.value > 0 && remainingMs.value === 0)
-// Minutenanzeige: Restzeit aufgerundet (die laufende Minute zählt noch), vergangene Zeit abgerundet
-const remainingLabel = computed(() => `noch ${Math.ceil(remainingMs.value / 60000)} Min.`)
+// Restzeit als Minuten:Sekunden, aufgerundet (die laufende Sekunde zählt noch); vergangene Zeit abgerundet
+const remainingLabel = computed(() => {
+  const seconds = Math.ceil(remainingMs.value / 1000)
+  return `noch ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} Min.`
+})
 const elapsedMinutes = computed(() => Math.min(phase.value?.minutes || 0, Math.floor(elapsed.value / 60000)))
 function toggleTimer() {
   if (!phaseMs.value) return
@@ -116,36 +146,12 @@ function toggleTimer() {
 }
 function resetTimer() { running.value = false; elapsedBefore.value = 0 }
 
-// Zeitbalken verschieben: setzt die vergangene Zeit; ein laufender Timer läuft von dort weiter.
-const stageEl = ref(null)
-const dragging = ref(false)
-function setElapsed(ms) {
-  elapsedBefore.value = Math.max(0, Math.min(phaseMs.value, ms))
-  if (running.value) { startedAt.value = Date.now(); now.value = startedAt.value }
-}
-function dragTo(event) {
-  const rect = stageEl.value?.getBoundingClientRect()
-  if (!rect?.width) return
-  setElapsed(((event.clientX - rect.left) / rect.width) * phaseMs.value)
-}
-function startDrag(event) {
-  if (!phaseMs.value || event.button > 0) return
-  event.preventDefault()
-  event.currentTarget.setPointerCapture?.(event.pointerId)
-  dragging.value = true
-  dragTo(event)
-}
-function moveDrag(event) { if (dragging.value) dragTo(event) }
-function endDrag() { dragging.value = false }
-function onBandKey(event) {
-  const minute = 60000
-  const steps = { ArrowRight: minute, ArrowUp: minute, ArrowLeft: -minute, ArrowDown: -minute }
-  if (event.key in steps) setElapsed(elapsed.value + steps[event.key])
-  else if (event.key === 'Home') setElapsed(0)
-  else if (event.key === 'End') setElapsed(phaseMs.value)
-  else return
-  event.preventDefault()
-}
+// Zeitanzeige je Phase ein- und ausblenden; in Phase 1 (Einstieg) und Phase 3 zu Beginn verborgen.
+const HIDDEN_AT_START = [0, 2]
+const timeVisibility = ref({})
+const timeVisible = computed(() => timeVisibility.value[current.value] ?? !HIDDEN_AT_START.includes(current.value))
+function toggleTimeVisible() { timeVisibility.value = { ...timeVisibility.value, [current.value]: !timeVisible.value } }
+watch(() => state.value.draftId, () => { timeVisibility.value = {} })
 
 onMounted(() => {
   document.addEventListener('pointerdown', onOutsidePointer)
@@ -173,14 +179,38 @@ onBeforeUnmount(() => {
   clearInterval(ticker)
   document.removeEventListener('pointerdown', onOutsidePointer)
   cancelAnimationFrame(frameId)
+  clearTimeout(phonesTimer)
 })
 </script>
 
 <template>
   <main ref="rootEl" class="overview">
     <header class="top">
-      <h1>Phasenüberblick</h1>
-      <span class="total">{{ complete ? `${total} Min. Unterricht` : phases.length ? 'Dauer noch offen' : '' }}</span>
+      <div class="title">
+        <h1>Phasenüberblick</h1>
+        <button
+          ref="presentationButton"
+          type="button"
+          class="icon-button"
+          aria-label="Präsentation öffnen"
+          title="Präsentation öffnen"
+          @click="openPresentation"
+        >
+          <PhPresentation :size="22" weight="bold" />
+        </button>
+        <button
+          type="button"
+          class="phones"
+          :class="phonesState"
+          :aria-pressed="phonesState !== 'open'"
+          :aria-label="phonesState === 'open' ? 'Alle Handys in der Garage? Bestätigen' : 'Handys sind in der Garage. Erinnerung wieder anzeigen'"
+          :title="phonesState === 'open' ? 'Bestätigen' : 'Erinnerung wieder anzeigen'"
+          @click="togglePhones"
+        >
+          <span class="icon-button phones-icon"><PhDeviceMobile :size="22" weight="bold" /></span>
+          <span v-if="phonesState === 'open'" class="phones-question">Alle Handys in der Garage?</span>
+        </button>
+      </div>
     </header>
 
     <p v-if="!phases.length" class="empty">Unterrichtsbaukasten öffnen und die Phasenübersicht von dort starten, um die Phasen anzuzeigen.</p>
@@ -201,7 +231,7 @@ onBeforeUnmount(() => {
         >
           <span v-if="index === current" class="now">Jetzt</span>
           <span class="segment-number">
-            <PhCheck v-if="index < current" :size="18" weight="bold" />
+            <PhCheck v-if="index < current" :size="24" weight="bold" />
             <template v-else>{{ index + 1 }}</template>
           </span>
           <span class="segment-heading">{{ item.heading }}</span>
@@ -212,41 +242,11 @@ onBeforeUnmount(() => {
       <!-- Aktuelle Phase -->
       <p class="sr-only" aria-live="polite">{{ announcement }}</p>
       <section
-        ref="stageEl"
         class="stage"
         :style="{ '--color': colorOf(current) }"
         role="group"
         :aria-label="phase.minutes && elapsed ? `Phase ${current + 1}, ${elapsedMinutes} von ${phase.minutes} Minuten vergangen` : `Phase ${current + 1}`"
       >
-        <template v-if="phase.minutes">
-          <div class="time-track back" aria-hidden="true">
-            <div class="time-band" :class="{ up: timeUp && !dragging, idle: !elapsed }" />
-          </div>
-          <div class="time-track front">
-          <div
-            class="time-handle"
-            :class="{ dragging }"
-            role="slider"
-            tabindex="0"
-            aria-label="Vergangene Zeit"
-            :aria-valuemin="0"
-            :aria-valuemax="phase.minutes"
-            :aria-valuenow="elapsedMinutes"
-            :aria-valuetext="`${elapsedMinutes} von ${phase.minutes} Minuten vergangen`"
-            title="Ziehen, um die Zeit anzupassen"
-            @pointerdown="startDrag"
-            @pointermove="moveDrag"
-            @pointerup="endDrag"
-            @pointercancel="endDrag"
-            @keydown="onBandKey"
-          ><span class="time-grip" /></div>
-          </div>
-        </template>
-        <div class="stage-meta">
-          <span class="badge">Phase {{ current + 1 }} von {{ phases.length }}</span>
-          <span v-if="phase.minutes" class="badge light">{{ phase.minutes }} Min.</span>
-        </div>
-
         <input
           class="stage-heading"
           :value="phase.heading"
@@ -259,7 +259,6 @@ onBeforeUnmount(() => {
           :key="`${state.draftId}-${current}`"
           :model-value="phase.text || ''"
           :maxlength="TEXT_MAX"
-          placeholder="Kurz beschreiben, was ihr in dieser Phase tut …"
           :label="`Arbeitsauftrag für Phase ${current + 1}`"
           @update:model-value="edit(current, 'text', $event)"
         />
@@ -267,7 +266,7 @@ onBeforeUnmount(() => {
         <div class="stage-footer">
           <div class="timer" :class="{ up: timeUp }">
             <template v-if="phase.minutes">
-              <span class="time-block">
+              <span class="time-block" :class="{ hidden: !timeVisible }" :aria-hidden="!timeVisible">
                 <span class="time" aria-live="off">{{ timeUp ? 'Zeit um' : remainingLabel }}</span>
               </span>
               <button
@@ -278,6 +277,16 @@ onBeforeUnmount(() => {
                 @click="toggleTimer"
               >
                 <PhPause v-if="running" :size="22" weight="fill" /><PhPlay v-else :size="22" weight="fill" />
+              </button>
+              <button
+                type="button"
+                class="play"
+                :aria-pressed="timeVisible"
+                :aria-label="timeVisible ? 'Zeit ausblenden' : 'Zeit einblenden'"
+                :title="timeVisible ? 'Zeit ausblenden' : 'Zeit einblenden'"
+                @click="toggleTimeVisible"
+              >
+                <PhEye v-if="timeVisible" :size="22" weight="bold" /><PhEyeSlash v-else :size="22" weight="bold" />
               </button>
             </template>
             <!-- Dauer hinter Uhr-Symbol -->
@@ -322,6 +331,30 @@ onBeforeUnmount(() => {
         </button>
       </footer>
     </template>
+
+    <!-- Figma-Präsentation -->
+    <div
+      v-if="presentationLoaded"
+      v-show="presentationOpen"
+      class="presentation"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Präsentation"
+    >
+      <div class="presentation-bar">
+        <button
+          ref="minimizeButton"
+          type="button"
+          class="icon-button"
+          aria-label="Präsentation minimieren"
+          title="Präsentation minimieren (Esc)"
+          @click="minimizePresentation"
+        >
+          <PhArrowsIn :size="22" weight="bold" />
+        </button>
+      </div>
+      <iframe class="presentation-frame" :src="PRESENTATION_URL" title="Figma-Präsentation" allowfullscreen />
+    </div>
   </main>
 </template>
 
@@ -347,18 +380,35 @@ button:disabled { cursor: default; }
 /* Kopfzeile */
 .top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
-.total { color: var(--muted); font-weight: 600; }
+.title { display: flex; align-items: center; gap: 12px; }
+.icon-button { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: #fff; color: var(--text); transition: background-color 0.2s; }
+.icon-button:hover { background: #eef1ef; }
+.icon-button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+
+/* Handy-Erinnerung */
+.phones { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: var(--text); font-weight: 700; }
+.phones:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 999px; }
+.phones .phones-icon { transition: background-color 0.3s, border-color 0.3s, color 0.3s; }
+.phones.open .phones-icon { border-color: #c62828; background: #c62828; color: #fff; }
+.phones.open .phones-question { color: #c62828; }
+.phones.confirmed .phones-icon { border-color: #2e7d32; background: #2e7d32; color: #fff; }
+.phones.done .phones-icon { color: #9aa0a6; }
+
+/* Präsentation: füllt den ganzen Bildschirm, oben nur die Minimieren-Leiste */
+.presentation { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: #1e1e1e; }
+.presentation-bar { flex: none; display: flex; justify-content: flex-end; padding: 6px 8px; }
+.presentation-frame { flex: 1; width: 100%; min-height: 0; border: 0; }
 .empty { color: var(--muted); font-size: 18px; }
 
 /* Fortschrittsleiste */
-.timeline { display: flex; gap: 6px; padding-top: 22px; }
+.timeline { display: flex; gap: 6px; padding-top: 30px; }
 .segment {
   position: relative;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   border: 0;
   border-radius: 4px;
   background: var(--color);
@@ -375,20 +425,21 @@ h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
   flex: none;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
   background: #ffffff33;
   font-weight: 800;
+  font-size: 20px;
 }
-.segment-heading { min-width: 0; font-weight: 650; font-size: 14px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.segment-heading { min-width: 0; font-weight: 700; font-size: clamp(18px, 1.7vw, 26px); line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .now {
   position: absolute;
   bottom: 100%;
   left: 0;
   margin-bottom: 6px;
   color: var(--color);
-  font-size: 12px;
+  font-size: clamp(14px, 1.1vw, 18px);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -410,9 +461,6 @@ h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
   color: #fff;
   transition: background-color 0.4s;
 }
-.stage-meta { display: flex; flex-wrap: wrap; gap: 8px; }
-.badge { padding: 4px 12px; border-radius: 999px; background: #fff; color: var(--color); font-weight: 800; font-size: 15px; transition: color 0.4s; }
-.badge.light { background: #ffffff2e; color: #fff; }
 .stage input {
   width: 100%;
   border: 2px dashed transparent;
@@ -429,60 +477,9 @@ h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.02em; }
 .stage-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
 .timer { display: flex; align-items: center; gap: 8px; }
 .time-block { display: flex; flex-direction: column; margin-right: 8px; }
+.time-block.hidden { visibility: hidden; }
 .time { font-size: clamp(28px, 3.5vw, 44px); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 
-/* Zeitbalken: senkrecht über die ganze Höhe, transparentes Weiß mit harten Kanten.
-   Bewegt wird eine Spur über die volle Breite per transform (flüssig, ohne Layout-Neuberechnung). */
-.stage > :not(.time-track) { position: relative; z-index: 1; }
-.time-track {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  transform: translate3d(calc(var(--p, 0) * 100%), 0, 0);
-  will-change: transform;
-}
-.time-track.back { z-index: 0; }
-.time-track.front { z-index: 2; }
-.time-band {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: clamp(20px, 2vw, 32px);
-  transform: translateX(-50%);
-  background: #ffffff38;
-  transition: opacity 0.3s;
-}
-.time-band.up { animation: pulse 1.2s ease-in-out infinite; }
-.time-band.idle { opacity: 0.55; }
-/* Greifbare Mitte des Balkens: schmal, damit Text daneben anklickbar bleibt */
-.time-handle {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 28px;
-  transform: translateX(-50%);
-  pointer-events: auto;
-  cursor: ew-resize;
-  touch-action: none;
-  outline: 0;
-}
-.time-grip {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  width: 8px;
-  height: 40px;
-  transform: translateX(-50%);
-  border-radius: 4px;
-  background: #fff;
-  opacity: 0.55;
-  box-shadow: 0 1px 6px #0004;
-  transition: opacity 0.2s, height 0.2s;
-}
-.time-handle:hover .time-grip, .time-handle.dragging .time-grip { opacity: 1; height: 56px; }
-.time-handle:focus-visible .time-grip { opacity: 1; outline: 3px solid #fff; outline-offset: 3px; }
 .timer.up .time { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
 .duration { position: relative; }

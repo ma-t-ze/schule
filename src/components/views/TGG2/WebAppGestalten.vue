@@ -5,6 +5,7 @@
     <div class="topic-list">
       <div class="topic-link"><RouterLink class="topic-card-link" :to="{ name: '3tgg2-figma-tutorial-1' }" aria-label="1. Figma kennenlernen und anmelden öffnen"></RouterLink><span class="topic-card-text">1. Figma kennenlernen und anmelden<small>Figma einordnen und sich mit der Schul-E-Mail-Adresse anmelden.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
       <div class="topic-link"><RouterLink class="topic-card-link" :to="{ name: '3tgg2-figma-tutorial-2' }" aria-label="2. Designdatei, Oberfläche und Navigation öffnen"></RouterLink><span class="topic-card-text">2. Designdatei, Oberfläche und Navigation<small>Teams und Ordner kennenlernen und eine Designdatei anlegen.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
+      <div class="topic-link"><RouterLink class="topic-card-link" :to="{ name: '3tgg2-figma-tutorial-3' }" aria-label="3. Startseite nach Vorlage in Figma gestalten öffnen"></RouterLink><span class="topic-card-text">3. Startseite nach Vorlage in Figma gestalten<small>In zwei Doppelstunden eine Smartphone-Startseite in Figma nachbauen.</small></span><span class="topic-card-arrow" aria-hidden="true">→</span></div>
     </div>
   </div></main>
 </template>

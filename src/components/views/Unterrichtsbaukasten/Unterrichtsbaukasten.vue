@@ -22,6 +22,7 @@ import { planProposalPrompt, parsePlanProposal, planChanges, planLimits, planSch
 import { TEMPLATE_TAB, loadPlanVersions, savePlanVersions, addPlanVersion, removePlanVersion, removeAllPlanVersions, versionLabel, versionsKey } from './planVersions.js'
 import { addSuggestedSubtasks, replaceEntrySubtasks, replaceTaskSubtasks } from './lessonSubtasks.js'
 import { materialDocumentContext, restoreMaterialDocuments } from './materialDocuments.js'
+import { SYNCED_KEY, PENDING_DELETES_KEY, isSyncable, mergeDrafts, changedDrafts } from './lessonDraftSync.js'
 
 const workflowStep = ref('goal')
 const designMode = ref('new')
@@ -109,6 +110,8 @@ let disposed = false
 let ready = false
 let pollInFlight = false
 const apiRoot = '/__local-unterricht/'
+// KI-Funktionen laufen über den lokalen Codex-Dienst und stehen nur bei „npm run serve“ zur Verfügung.
+const aiLocal = import.meta.env.DEV
 watch(classIds, ids => { form.classId = ids[0] || '' }, { flush: 'sync' })
 watch(entryIds, ids => { form.entry = ids[0] || 'problem' }, { flush: 'sync' })
 const zienernInstructions = `Zienere das folgende Lernziel. Leite daraus ab, welche konkreten Teilfähigkeiten jemand benötigt, um das übergeordnete Lernziel zu erreichen. Formuliere jeden Punkt als kurzen Satz nach dem Muster „Jemand, der … kann, muss …“. Zerlege unterschiedliche Anforderungen des Hauptziels getrennt. Beschreibe die benötigten Fähigkeiten, keine Aufgaben oder Lernnachweise. Erhalte alle Anforderungen des Hauptziels und passe den Inhalt an das aktuelle Lernziel an.\n\nBeispiele für die Form:\n- Jemand, der vier Kontrasttypen nennen kann, muss ihre Bezeichnungen kennen und aus dem Gedächtnis abrufen können.\n- Jemand, der vier Kontrasttypen auf die Gestaltung von Mode anwenden kann, muss die Wirkung der einzelnen Kontraste erklären und passende Farben für eine beabsichtigte Wirkung auswählen können.\n\nGib ausschließlich die Merkmale als bearbeitbare Liste aus.`
@@ -178,6 +181,85 @@ function save() {
   } catch { storageError.value = 'Die Eingaben können in diesem Browser nicht gespeichert werden. Kopiere deinen Entwurf vor dem Schließen, um ihn zu sichern.' }
 }
 watch([workflowStep, materialDocuments, selectedOutputDocumentIds, generatedDocuments, selectedAffectiveGoalIds, selectedCognitiveGoalIds, draftHistory, activeDraftId, selectedTheoryIds, form, classIds, entryIds, skillOverride, activityOverride, promptOverride, promptStale, lessonDraft, entryGuidance, taskGuidance, jobTarget, phases, notes, legacyDraft, rawResponse, selectedPerspectives, reviews, reviewSources, jobId, jobType, jobPerspectives, jobSource, jobMapping], save, { deep: true })
+// Abgleich der Unterrichtsentwürfe mit STRATO, damit sie lokal und online verfügbar sind
+const draftsEndpoint = import.meta.env.DEV ? '/site-auth/lesson-drafts.php' : '/lesson-drafts.php'
+const syncState = ref('idle')
+const syncMessage = ref('')
+let syncCsrf = ''
+let syncRunning = false
+let syncAgain = false
+let pushTimer
+const readJson = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) || fallback } catch { return fallback } }
+const writeJson = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* Ohne Speicher nur für diese Sitzung. */ } }
+async function draftsRequest(options = {}) {
+  const response = await fetch(draftsEndpoint, { credentials: 'same-origin', ...options, signal: AbortSignal.timeout(20_000) })
+  const type = response.headers.get('content-type') || ''
+  if (!type.includes('application/json')) throw Object.assign(new Error('Die Speicherung auf STRATO ist noch nicht eingerichtet.'), { status: response.status })
+  const data = await response.json()
+  if (!response.ok) throw Object.assign(new Error(data.error || 'Die Unterrichtsentwürfe konnten nicht abgeglichen werden.'), { status: response.status })
+  if (data.csrf) syncCsrf = data.csrf
+  return data
+}
+const postDrafts = body => draftsRequest({ method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': syncCsrf }, body: JSON.stringify(body) })
+async function syncDrafts() {
+  if (!ready) return
+  if (syncRunning) { syncAgain = true; return }
+  syncRunning = true
+  syncState.value = 'syncing'
+  try {
+    // Ältere Entwürfe ohne Zeitstempel erhalten einen, damit sie hochgeladen werden.
+    const stamp = new Date().toISOString()
+    for (const record of draftHistory.value) if (isSyncable(record) && typeof record.updatedAt !== 'string') record.updatedAt = stamp
+    const server = await draftsRequest()
+    const pending = readJson(PENDING_DELETES_KEY, {})
+    const result = mergeDrafts(draftHistory.value, server, pending, activeDraftId.value)
+    const active = result.replaced.has(activeDraftId.value) ? result.drafts.find(item => item.id === activeDraftId.value) : null
+    draftHistory.value = result.drafts
+    const synced = {}
+    for (const record of server.drafts || []) if (isSyncable(record)) synced[record.id] = record.updatedAt
+    for (const record of result.upload) { await postDrafts({ action: 'save', draft: record }); synced[record.id] = record.updatedAt }
+    for (const item of result.deletes) { await postDrafts({ action: 'delete', id: item.id, deletedAt: item.deletedAt }); delete pending[item.id] }
+    writeJson(PENDING_DELETES_KEY, pending)
+    writeJson(SYNCED_KEY, synced)
+    // Auf einem anderen Gerät geänderten, gerade geöffneten Entwurf neu laden (ohne den alten Stand zurückzuschreiben)
+    if (active && !busy.value && !jobId.value) { ready = false; await openDraft(active) }
+    syncState.value = 'ok'
+    syncMessage.value = ''
+  } catch (failure) {
+    syncState.value = 'error'
+    syncMessage.value = failure.status === 401 ? 'Nicht angemeldet: Die Entwürfe werden nur in diesem Browser gespeichert.' : failure.message || 'Die Unterrichtsentwürfe konnten nicht abgeglichen werden.'
+  } finally {
+    syncRunning = false
+    if (syncAgain) { syncAgain = false; schedulePush() }
+  }
+}
+async function pushDrafts() {
+  if (!ready || syncState.value === 'error' || syncState.value === 'idle') return syncDrafts()
+  if (syncRunning) { syncAgain = true; return }
+  const synced = readJson(SYNCED_KEY, {})
+  const pending = readJson(PENDING_DELETES_KEY, {})
+  const changed = changedDrafts(draftHistory.value, synced)
+  if (!changed.length && !Object.keys(pending).length) return
+  syncRunning = true
+  syncState.value = 'syncing'
+  try {
+    for (const record of changed) { await postDrafts({ action: 'save', draft: record }); synced[record.id] = record.updatedAt }
+    for (const [id, deletedAt] of Object.entries(pending)) { await postDrafts({ action: 'delete', id, deletedAt }); delete pending[id]; delete synced[id] }
+    writeJson(SYNCED_KEY, synced)
+    writeJson(PENDING_DELETES_KEY, pending)
+    syncState.value = 'ok'
+    syncMessage.value = ''
+  } catch (failure) {
+    syncState.value = 'error'
+    syncMessage.value = failure.status === 401 ? 'Nicht angemeldet: Die Entwürfe werden nur in diesem Browser gespeichert.' : failure.message || 'Die Unterrichtsentwürfe konnten nicht gespeichert werden.'
+  } finally {
+    syncRunning = false
+    if (syncAgain) { syncAgain = false; schedulePush() }
+  }
+}
+function schedulePush() { clearTimeout(pushTimer); pushTimer = setTimeout(pushDrafts, 2000) }
+watch(draftHistory, () => { if (ready) schedulePush() }, { deep: true })
+const syncLabel = computed(() => syncState.value === 'syncing' ? 'Wird mit STRATO abgeglichen …' : syncState.value === 'ok' ? 'Online gespeichert · lokal und online verfügbar' : syncState.value === 'error' ? syncMessage.value : '')
 const draftToDelete = ref(null)
 const deleteDraftDialogOpen = ref(false)
 function requestDeleteDraft(record) {
@@ -194,6 +276,7 @@ function deleteDraft() {
   }
   if (legacyDraft.value.trim() === record.text.trim()) legacyDraft.value = ''
   draftHistory.value = draftHistory.value.filter(item => item.id !== record.id)
+  if (isSyncable(record)) writeJson(PENDING_DELETES_KEY, { ...readJson(PENDING_DELETES_KEY, {}), [record.id]: new Date().toISOString() })
   try { removeAllPlanVersions(localStorage, record.id) } catch { /* Verlaufsplan-Fassungen bleiben dann erhalten. */ }
   deleteDraftDialogOpen.value = false
   draftToDelete.value = null
@@ -288,6 +371,7 @@ async function request(endpoint, options = {}) {
   return data
 }
 async function checkService() {
+  if (!aiLocal) { service.value = 'online'; return }
   service.value = 'checking'
   try { service.value = (await request('status')).available ? 'ready' : 'missing' }
   catch { service.value = 'offline' }
@@ -697,12 +781,13 @@ onMounted(async () => {
     draftHistory.value.push({ id: crypto.randomUUID(), title: 'Bisheriger Unterrichtsentwurf', text: legacyDraft.value, isExample: false })
   }
   save()
+  syncDrafts()
   await checkService()
-  if (jobId.value) await resumeJob()
+  if (jobId.value && aiLocal) await resumeJob()
 })
-onActivated(() => { disposed = false; if (ready && jobId.value) resumeJob() })
+onActivated(() => { disposed = false; if (ready) syncDrafts(); if (ready && jobId.value && aiLocal) resumeJob() })
 onDeactivated(() => { disposed = true; clearTimeout(pollTimer); save() })
-onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
+onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); if (pushTimer) { clearTimeout(pushTimer); pushDrafts() } save() })
 </script>
 
 <template>
@@ -713,6 +798,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
       <Message v-if="storageError" severity="warn" :closable="false">{{ storageError }}</Message>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
       <div v-if="busy" class="job-status" role="status">{{ jobType === 'review' ? 'Codex prüft den aktuellen Unterrichtsentwurf aus den ausgewählten Sichtweisen …' : 'Codex bearbeitet deinen aktuellen Auftrag …' }}</div>
+      <Message v-if="!aiLocal" severity="info" :closable="false">Online lassen sich die Unterrichtsentwürfe ansehen und bearbeiten. Die mit „Nur lokal“ markierten KI-Funktionen benötigen den lokalen Codex-Dienst und stehen nur bei <code>npm run serve</code> zur Verfügung.</Message>
       <Button v-if="jobId && !busy" label="Auftrag erneut abrufen" outlined @click="resumeJob" />
 
       <div class="builder-columns">
@@ -729,11 +815,11 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
             <label :for="`preparation-${field.key}`">{{ field.label }}</label>
             <Textarea :id="`preparation-${field.key}`" v-model="form[field.key]" rows="3" auto-resize />
           </div>
-          <div class="column-prompt"><div class="prompt-heading"><div class="prompt-status"><strong>Prompt</strong><span class="service-status" role="status">{{ service === 'ready' ? 'Lokaler Dienst bereit' : service === 'checking' ? 'Verbindung wird geprüft …' : service === 'missing' ? 'Codex nicht gefunden' : 'Dienst nicht erreichbar' }}</span><Button v-if="service === 'missing' || service === 'offline'" label="Erneut prüfen" text size="small" @click="checkService" /></div><Button label="› Prompt öffnen" outlined size="small" aria-haspopup="dialog" :disabled="busy || !!jobId" @click="openStepPrompt('goal')" /></div><Message v-if="workflowStep === 'goal' && promptStale" severity="warn" :closable="false">Die Vorgaben haben sich geändert. Bitte den Prompt prüfen.</Message></div>
-          <Button label="Lernziel vorschlagen" class="goal-suggestion-button" :loading="busy && jobType === 'goal'" :disabled="busy || !!jobId" @click="startNewGoal" /><p v-if="workflowStep === 'goal' && !form.topic.trim()" class="help">Ergänze zuerst das Thema.</p>
+          <div class="column-prompt"><div class="prompt-heading"><div class="prompt-status"><strong>Prompt</strong><span class="service-status" role="status">{{ service === 'online' ? 'KI nur lokal verfügbar' : service === 'ready' ? 'Lokaler Dienst bereit' : service === 'checking' ? 'Verbindung wird geprüft …' : service === 'missing' ? 'Codex nicht gefunden' : 'Dienst nicht erreichbar' }}</span><Button v-if="service === 'missing' || service === 'offline'" label="Erneut prüfen" text size="small" @click="checkService" /></div><Button label="› Prompt öffnen" outlined size="small" aria-haspopup="dialog" :disabled="busy || !!jobId" @click="openStepPrompt('goal')" /></div><Message v-if="workflowStep === 'goal' && promptStale" severity="warn" :closable="false">Die Vorgaben haben sich geändert. Bitte den Prompt prüfen.</Message></div>
+          <Button label="Lernziel vorschlagen" class="goal-suggestion-button" :loading="busy && jobType === 'goal'" :disabled="busy || !!jobId || !aiLocal" @click="startNewGoal" /><span v-if="!aiLocal" class="local-only" title="Diese KI-Funktion benötigt den lokalen Codex-Dienst und steht online nicht zur Verfügung.">Nur lokal</span><p v-if="workflowStep === 'goal' && !form.topic.trim()" class="help">Ergänze zuerst das Thema.</p>
         </section>
         <section class="prerequisites column"><div class="column-heading"><p class="eyebrow">02 · LERNZIEL</p><h2>Didaktisch vorbereiten</h2></div>
-            <div class="field"><label for="learning-goal">Was sollen die SuS am Ende können?</label><Textarea id="learning-goal" v-model="form.goal" rows="5" auto-resize /><Button label="Merkmale vorschlagen" class="goal-suggestion-button" @click="startFeatureSuggestion" /></div>
+            <div class="field"><label for="learning-goal">Was sollen die SuS am Ende können?</label><Textarea id="learning-goal" v-model="form.goal" rows="5" auto-resize /><Button label="Merkmale vorschlagen" class="goal-suggestion-button" :disabled="!aiLocal" @click="startFeatureSuggestion" /><span v-if="!aiLocal" class="local-only" title="Diese KI-Funktion benötigt den lokalen Codex-Dienst und steht online nicht zur Verfügung.">Nur lokal</span></div>
             <div class="field"><label for="lesson-requirements">Vorgaben</label><Textarea id="lesson-requirements" v-model="form.requirements" rows="4" auto-resize /></div>
               <div class="goal-types" role="group" aria-label="Lernzieltypen und Anforderungsbereiche">
                 <Button label="Kognitiv" text class="theory-trigger" aria-label="Kognitive Lernziele" aria-haspopup="dialog" @click="cognitiveDialogOpen = true" />
@@ -743,8 +829,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
               <ul v-if="cognitiveSelection.length" class="cognitive-selection"><li v-for="goal in cognitiveSelection" :key="goal.id">{{ goal.level }} – {{ goal.text }}</li></ul>
               <ul v-if="affectiveSelection.length" class="cognitive-selection"><li v-for="goal in affectiveSelection" :key="goal.id">{{ goal.category }} – {{ goal.text }}</li></ul>
           <div class="field"><label for="goal-features">Merkmale des Lernziels</label><Textarea id="goal-features" v-model="form.evidence" rows="5" auto-resize placeholder="Merkmale vorschlagen lassen oder selbst bearbeiten" /></div>
-          <div class="column-prompt"><div class="prompt-heading"><div class="prompt-status"><strong>Prompt</strong><span class="service-status" role="status">{{ service === 'ready' ? 'Lokaler Dienst bereit' : service === 'checking' ? 'Verbindung wird geprüft …' : service === 'missing' ? 'Codex nicht gefunden' : 'Dienst nicht erreichbar' }}</span><Button v-if="service === 'missing' || service === 'offline'" label="Erneut prüfen" text size="small" @click="checkService" /></div><Button label="› Prompt öffnen" outlined size="small" aria-haspopup="dialog" :disabled="busy || !!jobId" @click="openStepPrompt('lesson')" /></div><Message v-if="workflowStep === 'lesson' && promptStale" severity="warn" :closable="false">Die Vorgaben haben sich geändert. Bitte den Prompt prüfen.</Message></div>
-          <div class="actions"><Button label="Unterricht vorschlagen" class="goal-suggestion-button" :loading="busy && jobType === 'lesson'" :disabled="busy || !!jobId" @click="startLessonSuggestion" /></div><p v-if="workflowStep === 'lesson' && !form.goal.trim()" class="help">Ergänze zuerst das Lernziel.</p>
+          <div class="column-prompt"><div class="prompt-heading"><div class="prompt-status"><strong>Prompt</strong><span class="service-status" role="status">{{ service === 'online' ? 'KI nur lokal verfügbar' : service === 'ready' ? 'Lokaler Dienst bereit' : service === 'checking' ? 'Verbindung wird geprüft …' : service === 'missing' ? 'Codex nicht gefunden' : 'Dienst nicht erreichbar' }}</span><Button v-if="service === 'missing' || service === 'offline'" label="Erneut prüfen" text size="small" @click="checkService" /></div><Button label="› Prompt öffnen" outlined size="small" aria-haspopup="dialog" :disabled="busy || !!jobId" @click="openStepPrompt('lesson')" /></div><Message v-if="workflowStep === 'lesson' && promptStale" severity="warn" :closable="false">Die Vorgaben haben sich geändert. Bitte den Prompt prüfen.</Message></div>
+          <div class="actions"><Button label="Unterricht vorschlagen" class="goal-suggestion-button" :loading="busy && jobType === 'lesson'" :disabled="busy || !!jobId || !aiLocal" @click="startLessonSuggestion" /><span v-if="!aiLocal" class="local-only" title="Diese KI-Funktion benötigt den lokalen Codex-Dienst und steht online nicht zur Verfügung.">Nur lokal</span></div><p v-if="workflowStep === 'lesson' && !form.goal.trim()" class="help">Ergänze zuerst das Lernziel.</p>
         </section>
 
       </div>
@@ -757,7 +843,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
         <p v-if="!lessonDraft" class="help">Das Grundgerüst ist noch unausgefüllt. Ergänze passende Handlungsschritte oder erstelle einen Vorschlag.</p>
           <StoryMappingBoard :key="boardVersion" ref="storyBoard" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" />
           <Panel header="Verlaufsplan" toggleable style="margin-top: 24px">
-            <Button :label="planBusy ? 'Vorschlag wird erstellt …' : 'Aus Storymapping vorschlagen'" :loading="planBusy" :disabled="!canProposePlan && !planBusy" size="small" style="margin-right: 12px" title="Codex schlägt Inhalte für den Verlaufsplan vor. Du entscheidest danach Feld für Feld, was übernommen wird." @click="proposePlan" />
+            <Button :label="planBusy ? 'Vorschlag wird erstellt …' : 'Aus Storymapping vorschlagen'" :loading="planBusy" :disabled="!canProposePlan && !planBusy" size="small" style="margin-right: 12px" title="Codex schlägt Inhalte für den Verlaufsplan vor. Du entscheidest danach Feld für Feld, was übernommen wird." @click="proposePlan" /><span v-if="!aiLocal" class="local-only" style="margin-right: 12px" title="Diese KI-Funktion benötigt den lokalen Codex-Dienst und steht online nicht zur Verfügung.">Nur lokal</span>
             <Button :label="planPdfBusy ? 'PDF wird erstellt …' : 'Als PDF herunterladen'" :loading="planPdfBusy" outlined size="small" style="margin-right: 12px" @click="downloadPlanPdf" />
             <a :href="planSrc" target="_blank" rel="noopener noreferrer">{{ activePlanId ? 'Entwurf in neuem Fenster öffnen' : 'Vorlage in neuem Fenster öffnen' }}</a>
             <div class="plan-tabs" role="tablist" aria-label="Fassungen des Verlaufsplans">
@@ -784,6 +870,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
             </div>
           </Panel>
           <Panel header="Vergangene Unterrichtsentwürfe" toggleable collapsed class="history-panel">
+            <p v-if="syncLabel" class="help sync-status" :class="{ 'sync-error': syncState === 'error' }" role="status">{{ syncLabel }}<Button v-if="syncState === 'error'" label="Erneut abgleichen" text size="small" @click="syncDrafts" /></p>
             <p v-if="!draftHistory.length" class="help">Keine gespeicherten Unterrichtsentwürfe vorhanden.</p>
             <div class="history-list">
               <div v-for="record in draftHistory" :key="record.id" class="history-entry">
@@ -812,7 +899,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); save() })
               <template v-if="reviews[item.id]"><p v-if="isReviewStale(item.id)" class="stale-note">Der Entwurf wurde seit dieser Prüfung geändert.</p><label :for="`review-${item.id}`" class="sr-only">{{ item.label }}: Prüfung bearbeiten</label><Textarea :id="`review-${item.id}`" v-model="reviews[item.id]" rows="7" auto-resize /></template>
             </div>
           </div>
-          <Button label="Ausgewählte Sichtweisen prüfen" :loading="busy && jobType === 'review'" :disabled="!canReview" @click="submit('review')" /><p v-if="!hasDesign" class="help">Entwirf zuerst die Stunde.</p><p v-else-if="!selectedPerspectives.length" class="help">Wähle mindestens eine Sichtweise aus.</p>
+          <Button label="Ausgewählte Sichtweisen prüfen" :loading="busy && jobType === 'review'" :disabled="!canReview" @click="submit('review')" /><span v-if="!aiLocal" class="local-only" title="Diese KI-Funktion benötigt den lokalen Codex-Dienst und steht online nicht zur Verfügung.">Nur lokal</span><p v-if="!hasDesign" class="help">Entwirf zuerst die Stunde.</p><p v-else-if="!selectedPerspectives.length" class="help">Wähle mindestens eine Sichtweise aus.</p>
         </aside>
       </details>
       <p><a href="/material/unterricht-planen/Vorlage_Langform.docx" download="Vorlage_Langform.docx">Vorlage Langform (Word) herunterladen</a></p>
@@ -1016,6 +1103,9 @@ label { font-weight: 500; font-size: 14px; line-height: 1.5; overflow-wrap: anyw
 .design-status .help { margin: 0; }
 .design-status :deep(.p-button-label), .review > :deep(.p-button .p-button-label) { white-space: normal; line-height: 1.45; }
 .service-status { font-size: 12px; color: #386146; }
+.local-only { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fdecd8; color: #8a4b0f; font-size: 12px; font-weight: 600; vertical-align: middle; }
+.sync-status { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.sync-error { color: #a1301f; }
 .history-panel { margin-top: 20px; }
 .history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .history-list { display: grid; gap: 14px; }
