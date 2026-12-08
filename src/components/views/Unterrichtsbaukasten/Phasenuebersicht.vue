@@ -9,8 +9,14 @@ const route = useRoute()
 const presenting = computed(() => route.query.ansicht === 'praesentation')
 
 // Deutlich unterscheidbare Phasenfarben, jeweils mit ausreichendem Kontrast zu weißer Schrift.
-const colors = ['#5b3fa8', '#1f7488', '#b5541f', '#3f7a4c', '#a83e63', '#3d5a96']
-const HEADING_MAX = 60
+// Farbbogen über die Stunde: Anfang und Schluss hell, Mitte kräftig. ink = Schriftfarbe mit ausreichendem Kontrast.
+const palette = [
+  { bg: '#9ed2c6', ink: '#12332d' }, // Seegrün, hell
+  { bg: '#2f8a7c', ink: '#ffffff' }, // Petrol
+  { bg: '#2b4c8c', ink: '#ffffff' }, // Tiefblau, am kräftigsten
+  { bg: '#b23a63', ink: '#ffffff' }, // Himbeere
+  { bg: '#f3b784', ink: '#4a2a12' } // Aprikose, hell
+]
 const STORAGE_KEY = 'school-phase-overview-v1'
 // Eigene Texte des Phasenscreens; sie werden nur hier gespeichert und ändern das Storymapping nicht.
 const TEXTS_KEY = 'school-phase-overview-texts-v1'
@@ -25,7 +31,13 @@ const phases = computed(() => (state.value.phases || []).map((item, index) => ({
 const complete = computed(() => phases.value.length > 0 && phases.value.every(phase => phase.minutes > 0))
 const current = ref(0)
 const phase = computed(() => phases.value[current.value])
-const colorOf = index => colors[index % colors.length]
+// Phasen werden über den Farbbogen verteilt: erste Phase hell, mittlere kräftig, letzte hell
+const paletteOf = index => {
+  const count = phases.value.length
+  return palette[count > 1 ? Math.round((index * (palette.length - 1)) / (count - 1)) : 2]
+}
+const colorOf = index => paletteOf(index).bg
+const inkOf = index => paletteOf(index).ink
 const labelOf = item => item.label ?? item.heading
 // Vorschaufeld nur so hoch wie sein Text (höchstens zwei Zeilen), damit darunter kein leerer Raum bleibt
 const labelInput = ref(null)
@@ -112,6 +124,24 @@ const presentationStyle = computed(() => presentationMode.value === 'stage' && s
     })()
   : {})
 
+// Stundenthema und Untertitel in der Kopfzeile: je Entwurf gespeichert wie die eigenen Texte
+const topic = computed(() => ownTexts.value[state.value.draftId]?.topic || '')
+const subtitle = computed(() => ownTexts.value[state.value.draftId]?.subtitle || '')
+// Eingabefelder wachsen mit dem Text (keine Längen- oder Breitenbegrenzung)
+const topicInput = ref(null)
+const subtitleInput = ref(null)
+function fitField(element) {
+  if (!element) return
+  element.style.height = 'auto'
+  element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`
+}
+function fitTopic() { fitField(topicInput.value); fitField(subtitleInput.value) }
+watch([topic, subtitle], () => nextTick(fitTopic), { flush: 'post' })
+function editTopic(value, key = 'topic') {
+  const draft = state.value.draftId
+  ownTexts.value = { ...ownTexts.value, [draft]: { ...ownTexts.value[draft], [key]: value } }
+  try { localStorage.setItem(TEXTS_KEY, JSON.stringify(ownTexts.value)) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
+}
 function edit(index, type, value) {
   if (!phases.value[index]) return
   if (type === 'minutes') {
@@ -207,13 +237,13 @@ const remainingClock = computed(() => {
   const seconds = Math.ceil(remainingMs.value / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 })
+// Timer nur in Phase 2 und Phase 4 (Index 1 und 3), unabhängig von den Titeln
+const TIMER_PHASES = [1, 3]
+const hasTimer = computed(() => Boolean(phase.value) && TIMER_PHASES.includes(current.value))
+// Zusätzlicher Text unter der Überschrift in Phase 2 und Phase 4; sichtbar ausschließlich in der aktiven Phase
+const TEXT_PHASES = [1, 3]
+const hasText = computed(() => Boolean(phase.value) && TEXT_PHASES.includes(current.value))
 // Letzte Minute: dezente Warnung in der Timer-Kapsel
-// Timer nur in den Phasen Erarbeitung und Anwendung (erkannt an Überschrift oder Vorschautext)
-const TIMER_PHASE = /erarbeitung|anwendung/i
-// Zusätzlicher Text nur in Erarbeitung und Besprechung; sichtbar ausschließlich in der aktiven Phase
-const TEXT_PHASE = /erarbeitung|besprechung/i
-const hasText = computed(() => Boolean(phase.value) && TEXT_PHASE.test(`${phase.value.heading || ''} ${labelOf(phase.value) || ''}`))
-const hasTimer = computed(() => Boolean(phase.value) && TIMER_PHASE.test(`${phase.value.heading || ''} ${labelOf(phase.value) || ''}`))
 const lastMinute = computed(() => elapsed.value > 0 && remainingMs.value > 0 && remainingMs.value <= 60000)
 const elapsedMinutes = computed(() => Math.min(phase.value?.minutes || 0, Math.floor(elapsed.value / 60000)))
 function toggleTimer() {
@@ -265,10 +295,14 @@ function onStorage(event) {
   try { ownTexts.value = JSON.parse(event.newValue) || {} } catch { /* Bisherige Texte behalten. */ }
 }
 onMounted(() => {
+  // Seite als feste Bildschirmansicht: Scrollen des Dokuments sperren
+  document.documentElement.style.overflow = 'hidden'
   document.addEventListener('fullscreenchange', onFullscreenChange)
   document.addEventListener('webkitfullscreenchange', onFullscreenChange)
   window.addEventListener('storage', onStorage)
   window.addEventListener('resize', fitLabel)
+  window.addEventListener('resize', fitTopic)
+  nextTick(fitTopic)
   window.addEventListener('resize', onViewportChange)
   window.addEventListener('scroll', onViewportChange, { passive: true })
   document.addEventListener('pointerdown', onOutsidePointer)
@@ -291,10 +325,12 @@ onMounted(() => {
   frameId = requestAnimationFrame(frame)
 })
 onBeforeUnmount(() => {
+  document.documentElement.style.overflow = ''
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
   window.removeEventListener('storage', onStorage)
   window.removeEventListener('resize', fitLabel)
+  window.removeEventListener('resize', fitTopic)
   window.removeEventListener('resize', onViewportChange)
   window.removeEventListener('scroll', onViewportChange)
   stageObserver?.disconnect()
@@ -310,21 +346,46 @@ onBeforeUnmount(() => {
 <template>
   <main ref="rootEl" class="overview">
     <header class="top">
-      <div class="title">
-        <h1>Phasenüberblick</h1>
-        <button
-          type="button"
-          class="phones"
-          :class="phonesState"
-          :aria-pressed="phonesState !== 'open'"
-          :aria-label="phonesState === 'open' ? 'Alle Handys in der Garage? Bestätigen' : 'Handys sind in der Garage. Erinnerung wieder anzeigen'"
-          :title="phonesState === 'open' ? 'Bestätigen' : 'Erinnerung wieder anzeigen'"
-          @click="togglePhones"
-        >
-          <span class="icon-button phones-icon"><PhDeviceMobile :size="22" weight="bold" /></span>
-          <span v-if="phonesState === 'open'" class="phones-question">Alle Handys in der Garage?</span>
-        </button>
+      <h1 class="sr-only">Phasenüberblick</h1>
+      <!-- Stundenthema und Untertitel links, Handy-Erinnerung am rechten Rand -->
+      <div class="heading-block">
+        <p v-if="presenting" v-show="topic" class="lesson-topic">{{ topic }}</p>
+        <textarea
+          v-else
+          ref="topicInput"
+          class="lesson-topic lesson-topic-input"
+          rows="1"
+          :value="topic"
+          placeholder="Stundenthema eingeben …"
+          aria-label="Stundenthema"
+          @input="editTopic($event.target.value); fitTopic()"
+          @keydown.enter.prevent="$event.target.blur()"
+        />
+        <p v-if="presenting" v-show="subtitle" class="lesson-subtitle">{{ subtitle }}</p>
+        <textarea
+          v-else
+          ref="subtitleInput"
+          class="lesson-subtitle lesson-topic-input"
+          rows="1"
+          :value="subtitle"
+          placeholder="Untertitel eingeben …"
+          aria-label="Untertitel"
+          @input="editTopic($event.target.value, 'subtitle'); fitTopic()"
+          @keydown.enter.prevent="$event.target.blur()"
+        />
       </div>
+      <button
+        type="button"
+        class="phones"
+        :class="phonesState"
+        :aria-pressed="phonesState !== 'open'"
+        :aria-label="phonesState === 'open' ? 'Alle Handys in der Garage? Bestätigen' : 'Handys sind in der Garage. Erinnerung wieder anzeigen'"
+        :title="phonesState === 'open' ? 'Bestätigen' : 'Erinnerung wieder anzeigen'"
+        @click="togglePhones"
+      >
+        <span class="icon-button phones-icon"><PhDeviceMobile :size="22" weight="bold" /></span>
+        <span v-if="phonesState === 'open'" class="phones-question">Alle Handys in der Garage?</span>
+      </button>
     </header>
 
     <p v-if="!phases.length" class="empty">Unterrichtsbaukasten öffnen und die Phasenübersicht von dort starten, um die Phasen anzuzeigen.</p>
@@ -337,10 +398,10 @@ onBeforeUnmount(() => {
           <div
             v-if="index === current"
             class="segment active"
-            :style="{ '--color': colorOf(index), flex: `${complete ? item.minutes : 1} 1 0%` }"
+            :style="{ '--color': colorOf(index), '--ink': inkOf(index), flex: `${complete ? item.minutes : 1} 1 0%` }"
             aria-current="step"
           >
-            <span class="segment-top"><span class="segment-number">{{ index + 1 }}</span><span class="now">Jetzt</span></span>
+            <span class="segment-top"><span class="segment-number">{{ index + 1 }}</span></span>
             <span v-if="presenting" class="segment-heading">{{ labelOf(item) }}</span>
             <textarea
               v-else
@@ -348,7 +409,6 @@ onBeforeUnmount(() => {
               ref="labelInput"
               rows="1"
               :value="labelOf(item)"
-              :maxlength="HEADING_MAX"
               :aria-label="`Vorschautext von Phase ${index + 1}`"
               title="Vorschautext bearbeiten"
               @input="edit(index, 'label', $event.target.value); fitLabel()"
@@ -366,7 +426,7 @@ onBeforeUnmount(() => {
               />
             <!-- Unterer Bereich der aktiven Phase: Timer links, Dauer und Präsentation rechts -->
             <div class="segment-bottom">
-                <!-- Timer-Kapsel direkt in der Phase, nur bei Erarbeitung und Anwendung -->
+                <!-- Timer-Kapsel direkt in der Phase, nur in Phase 2 und 4 -->
                 <div
                   v-if="phase.minutes && hasTimer"
                   class="timer-capsule"
@@ -464,7 +524,7 @@ onBeforeUnmount(() => {
             type="button"
             class="segment"
             :class="{ done: index < current, upcoming: index > current }"
-            :style="{ '--color': colorOf(index), flex: `${complete ? item.minutes : 1} 1 0%` }"
+            :style="{ '--color': colorOf(index), '--ink': inkOf(index), flex: `${complete ? item.minutes : 1} 1 0%` }"
             :aria-label="`Phase ${index + 1}: ${labelOf(item)}${index < current ? ', erledigt' : ''}`"
             @click="go(index)"
           >
@@ -516,12 +576,15 @@ onBeforeUnmount(() => {
   --text: #262626;
   --muted: #5f6470;
   --border: #dedede;
-  min-height: 100vh;
+  /* Genau eine Bildschirmhöhe, ohne Scrollen */
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: clamp(8px, 1.4vh, 14px);
   padding: clamp(16px, 3vw, 48px);
-  padding-top: 20px;
+  padding-top: clamp(32px, 5vh, 64px);
   background: #f4f7f5;
   color: var(--text);
   font: 16px/1.45 system-ui, sans-serif;
@@ -531,8 +594,16 @@ button { font: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
 
 /* Kopfzeile */
-.top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-bottom: 8px; }
-h1 { margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.02em; }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding-bottom: 8px; }
+.heading-block { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.top .phones { flex: none; margin-top: clamp(4px, 0.9vw, 12px); } /* mittig zur ersten Zeile des Stundenthemas */
+.lesson-topic { margin: 0; color: #111; font-size: clamp(34px, 3.8vw, 52px); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
+.lesson-subtitle { margin: 0; color: #333; font-size: clamp(26px, 2.8vw, 40px); font-weight: 500; line-height: 1.25; }
+.lesson-topic-input { display: block; width: calc(100% + 8px); resize: none; overflow: hidden; padding: 2px 6px; margin-left: -8px; border: 2px dashed transparent; border-radius: 4px; background: transparent; font-family: inherit; outline: 0; }
+.lesson-topic-input::placeholder { color: var(--muted); opacity: 0.6; }
+.lesson-topic-input:hover { border-color: var(--border); }
+.lesson-topic-input:focus { border-color: var(--muted); background: #fff; }
+h1 { margin: 0; font-size: clamp(22px, 2.2vw, 30px); letter-spacing: -0.01em; }
 .title { display: flex; align-items: center; gap: 12px; }
 .icon-button { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; background: #fff; color: var(--text); transition: background-color 0.2s; }
 .icon-button:hover { background: #eef1ef; }
@@ -543,6 +614,7 @@ h1 { margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.02em; }
 .phones:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; border-radius: 999px; }
 .phones .phones-icon { transition: background-color 0.3s, border-color 0.3s, color 0.3s; }
 .phones.open .phones-icon { border-color: #c62828; background: #c62828; color: #fff; }
+.phones-question { font-size: clamp(22px, 2.2vw, 30px); letter-spacing: -0.01em; }
 .phones.open .phones-question { color: #c62828; }
 .phones.confirmed .phones-icon { border-color: #2e7d32; background: #2e7d32; color: #fff; }
 .phones.done .phones-icon { color: #9aa0a6; }
@@ -557,26 +629,36 @@ h1 { margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.02em; }
 .empty { color: var(--muted); font-size: 18px; }
 
 /* Fortschrittsleiste */
-.timeline { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 6px; padding-top: 10px; }
+.timeline { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 6px; padding-top: 18px; } /* Platz für die nach oben versetzte aktive Phase */
 .segment {
   position: relative;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden; /* zu viel Inhalt wird abgeschnitten statt die Seite zu verlängern */
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px 12px;
+  /* oben Platz für den Balken der aktiven Phase, in allen Spalten gleich für eine gemeinsame Kante */
+  padding: 20px 12px 8px;
   border: 0;
   border-radius: 4px;
   background: var(--color);
-  color: #fff;
+  color: var(--ink);
   text-align: left;
-  transition: opacity 0.25s, transform 0.25s, box-shadow 0.25s;
+  transition: background-color 0.4s, color 0.4s, box-shadow 0.4s, transform 0.4s;
 }
-.segment.done { opacity: 0.38; }
-.segment.upcoming { opacity: 0.72; }
-.segment.active { transform: translateY(-10px); box-shadow: 0 8px 18px color-mix(in srgb, var(--color) 45%, transparent); }
-.segment:hover:not(.active) { opacity: 0.9; }
+/* Aktive Phase: ruhiges Leuchten außen und ein Stück nach oben versetzt */
+.segment.active {
+  z-index: 1;
+  transform: translateY(-14px);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color) 35%, transparent), 0 0 28px 6px color-mix(in srgb, var(--color) 55%, transparent);
+}
+/* Schmaler Balken oben: gleiche Farbe, aber gesättigter (mehr Buntheit, kaum dunkler) */
+.segment.active::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 8px; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--color) 60%, #000); background: oklch(from var(--color) calc(l - 0.2) calc(c * 2.6) h); }
+/* Vergangene Phasen: eigene Farbe, nur etwas heller, mit Häkchen */
+.segment.done { background: color-mix(in srgb, var(--color) 75%, #fff); }
+.segment:hover:not(.active) { filter: brightness(1.06); }
 .segment:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 .segment-number {
   flex: none;
@@ -585,28 +667,28 @@ h1 { margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.02em; }
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: #ffffff33;
+  /* Nummernkreis: halbtransparent, in der aktiven Phase weiß mit farbiger Ziffer */
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+  color: var(--ink);
   font-weight: 800;
   font-size: 17px;
+  transition: background-color 0.4s, color 0.4s;
 }
-.segment-heading { min-width: 0; font-weight: 700; font-size: clamp(18px, 1.7vw, 26px); line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.segment.active .segment-number { background: var(--ink); color: var(--color); }
+.segment-heading { min-width: 0; max-width: 100%; font-weight: 700; font-size: clamp(18px, 1.7vw, 26px); line-height: 1.2; overflow-wrap: anywhere; }
 .segment-top { display: flex; align-items: center; gap: 10px; }
-.now {
-  color: #fff;
-  font-size: clamp(13px, 1vw, 16px);
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-.segment-input { flex: none; max-height: calc(2.4em + 8px); line-height: 1.2; width: calc(100% + 12px); padding: 2px 6px; margin: -2px -6px; border: 2px dashed transparent; border-radius: 4px; background: transparent; color: inherit; font-family: inherit; resize: none; outline: 0; display: block; overflow: hidden; }
-.segment-input:hover { border-color: #ffffff55; }
-.segment-input:focus { border-color: #fff; background: #ffffff14; }
+.segment-input { flex: none; line-height: 1.2; width: calc(100% + 12px); padding: 2px 6px; margin: -2px -6px; border: 2px dashed transparent; border-radius: 4px; background: transparent; color: inherit; font-family: inherit; resize: none; outline: 0; display: block; overflow: hidden; }
+.segment-input:hover { border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
+.segment-input:focus { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .segment.active:has(.time-track) { padding-bottom: 30px; }
-.segment-text { width: 100%; margin-top: 10px; }
-.segment-text :deep(.editable) { min-height: 3em; margin-left: -8px; font-size: clamp(16px, 1.5vw, 24px); }
-.time-track { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; overflow: hidden; border-radius: 0 0 4px 4px; background: #ffffff33; cursor: ew-resize; touch-action: none; outline: 0; }
-.time-fill { position: absolute; inset: 0; background: #fff; transform: scaleX(var(--p, 0)); transform-origin: left; will-change: transform; }
-.time-track:hover, .time-track.dragging { background: #ffffff4d; }
+/* Text direkt unter der Überschrift, linksbündig mit ihr; der Fett-Button liegt rechts darüber statt Platz zu belegen */
+.segment-text { position: relative; flex: 0 1 auto; width: 100%; margin-top: 14px; }
+.segment-text :deep(.toolbar) { position: absolute; right: 0; bottom: 100%; margin-bottom: 2px; z-index: 2; }
+.segment-text :deep(.editable) { min-height: 2.6em; padding-top: 2px; padding-bottom: 8px; margin-left: -8px; font-size: clamp(23px, 2.25vw, 34px); }
+.segment-text.readonly :deep(.editable) { margin-left: -10px; }
+.time-track { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; overflow: hidden; border-radius: 0 0 4px 4px; background: color-mix(in srgb, var(--ink) 20%, transparent); cursor: ew-resize; touch-action: none; outline: 0; }
+.time-fill { position: absolute; inset: 0; background: var(--ink); transform: scaleX(var(--p, 0)); transform-origin: left; will-change: transform; }
+.time-track:hover, .time-track.dragging { background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .time-track:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
 .time-track.up .time-fill { animation: pulse 1.2s ease-in-out infinite; }
 
@@ -657,25 +739,25 @@ h1 { margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.02em; }
   padding: 4px;
   overflow: hidden;
   border-radius: 999px;
-  background: #ffffff2e;
-  color: #fff;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  color: var(--ink);
   transition: background-color 0.3s, color 0.3s;
 }
 .capsule-button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: inherit; transition: background-color 0.2s; }
-.capsule-button:hover { background: #ffffff33; }
+.capsule-button:hover { background: color-mix(in srgb, var(--ink) 20%, transparent); }
 .capsule-button:focus-visible { outline: 3px solid currentColor; outline-offset: -3px; }
 .capsule-time { padding: 0 6px; font-size: clamp(26px, 3vw, 40px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .capsule-time small { font-size: 0.5em; font-weight: 700; opacity: 0.85; }
 .capsule-progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: currentColor; opacity: 0.7; transform: scaleX(var(--p, 0)); transform-origin: left; will-change: transform; }
-.timer-capsule.last-minute { background: #fff; color: var(--color); }
+.timer-capsule.last-minute { background: var(--ink); color: var(--color); }
 .timer-capsule.last-minute .capsule-button:hover { background: color-mix(in srgb, var(--color) 12%, transparent); }
 .timer-capsule.up .capsule-time { animation: pulse 1.2s ease-in-out infinite; }
 
 @keyframes pulse { 50% { opacity: 0.45; } }
 .duration { position: relative; }
-.clock { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #ffffff2e; color: #fff; transition: background-color 0.2s; }
-.clock:hover, .clock.open { background: #ffffff4d; }
-.clock:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.clock { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 18%, transparent); color: var(--ink); transition: background-color 0.2s; }
+.clock:hover, .clock.open { background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.clock:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 .duration-pop {
   position: absolute;
   right: 0;
@@ -698,8 +780,8 @@ h1 { margin: 0; font-size: clamp(28px, 3vw, 40px); letter-spacing: -0.02em; }
 @media (max-width: 700px) {
   .timeline { flex-wrap: wrap; }
   .segment { flex: 1 1 100% !important; flex-direction: row; align-items: center; }
-  .segment.active { transform: none; }
   .timeline { padding-top: 0; }
+  .segment.active { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .overview * { transition: none !important; animation: none !important; }

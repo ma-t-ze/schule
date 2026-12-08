@@ -86,6 +86,21 @@ test('fitCell verkleinert nur, wenn ein einzelnes Wort nicht passt', () => {
   const date = fitCell(htmlToRuns('17.11.2026'), 9, measure)
   assert.ok(date.size < FONT_SIZE && date.size >= MIN_FONT_SIZE)
   assert.deepEqual(texts(date.lines), ['17.11.2026'])
-  // Nie kleiner als die Mindestgröße; dann wird notfalls doch getrennt
-  assert.equal(fitCell(htmlToRuns('Donaudampfschifffahrt'), 5, measure).size, MIN_FONT_SIZE)
+  // Lange Wörter werden zuerst getrennt; nur wenn selbst das nicht passt, wird verkleinert (nie unter die Mindestgröße)
+  assert.equal(fitCell(htmlToRuns('Donaudampfschifffahrt'), 5, measure).size, FONT_SIZE)
+  assert.equal(fitCell(htmlToRuns('Donaudampfschifffahrt'), 3, measure).size, MIN_FONT_SIZE)
+})
+
+test('paginate fasst Zellen mit Spaltenspanne zusammen (Thema der Stunde)', () => {
+  const table = { headers: ['A', 'B', 'C'], widths: [20, 30, 50], rows: [['a', 'b', 'c'], ['Thema', 'Text']], spans: [[1, 1, 1], [1, 2]] }
+  const [page] = paginate([table], measure, { width: 100 })
+  const topicRow = page.filter(item => item.kind === 'row')[1]
+  assert.deepEqual(topicRow.widths, [20, 80])
+  assert.equal(topicRow.cells.length, 2)
+})
+
+test('überlange Wörter werden getrennt statt verkleinert (Erkenntnissicherung)', () => {
+  const cell = fitCell([{ text: 'Erkenntnissicherung', bold: true }], 20, measure)
+  assert.equal(cell.size, FONT_SIZE)
+  assert.deepEqual(texts(cell.lines), ['*Erkenntnis-*', '*sicherung*'])
 })

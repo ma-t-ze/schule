@@ -77,7 +77,32 @@ function columnWidths(table, totalWidth) {
  * Setzt eine Zelle: Passt das längste nicht trennbare Wort nicht in die Spalte, wird nur diese Zelle
  * verkleinert (bis MIN_FONT_SIZE), statt das Wort zu zerteilen. Ergebnis: { lines, size }.
  */
-export function fitCell(runs, width, measure) {
+// Silbentrennung für Wörter, die breiter als die Spalte sind (wie „hyphens: auto“ in der Vorlage).
+// Bevorzugt Wortfugen nach typischen Endungen (z. B. „Erkenntnis-sicherung“), sonst Silbenanfänge (Konsonant vor Vokal).
+const SUFFIXES = ['nis', 'ung', 'heit', 'keit', 'schaft', 'tion', 'sion', 'ling', 'tum', 'ment', 'ität']
+const VOWEL = /[aeiouäöüy]/i
+export function hyphenateWord(word, width, measure, bold) {
+  if (measure(word, bold) <= width || word.length < 6) return [word]
+  const fits = index => measure(`${word.slice(0, index)}-`, bold) <= width
+  const candidates = []
+  for (let index = 3; index <= word.length - 3; index++) if (fits(index)) candidates.push(index)
+  if (!candidates.length) return [word]
+  const head = index => word.slice(0, index).toLowerCase()
+  const atJoint = index => !VOWEL.test(word[index]) && SUFFIXES.some(suffix => head(index).endsWith(suffix) || head(index).endsWith(`${suffix}s`))
+  const atSyllable = index => !VOWEL.test(word[index]) && VOWEL.test(word[index + 1] || '') && /[a-zäöüß]/i.test(word[index - 1])
+  const pick = candidates.filter(atJoint).pop() ?? candidates.filter(atSyllable).pop() ?? candidates.pop()
+  return [`${word.slice(0, pick)}-`, ...hyphenateWord(word.slice(pick), width, measure, bold)]
+}
+function hyphenateRuns(runs, width, measure) {
+  return runs.map(run => run.text === '\n' ? run : {
+    ...run,
+    // Nur reine Buchstabenwörter trennen; Zahlen wie Datum oder Uhrzeit bleiben ganz (notfalls kleiner)
+    text: run.text.replace(/[A-Za-zÄÖÜäöüß]+/g, word => hyphenateWord(word, width, measure, run.bold).join(''))
+  })
+}
+
+export function fitCell(rawRuns, width, measure) {
+  const runs = hyphenateRuns(rawRuns, width, measure)
   let longest = 0
   for (const run of runs) {
     if (run.text === '\n') continue
@@ -88,13 +113,21 @@ export function fitCell(runs, width, measure) {
   return { lines: layoutRuns(runs, width, scaled), size }
 }
 
-function layoutRow(cells, widths, measure, { bold = false } = {}) {
+// spans: Spaltenspanne je Zelle (colspan); zusammengefasste Zellen erhalten die Summe der Spaltenbreiten
+function layoutRow(cells, widths, measure, { bold = false, spans = null } = {}) {
+  let column = 0
+  const cellWidths = cells.map((_, index) => {
+    const span = Math.max(1, spans?.[index] || 1)
+    const width = widths.slice(column, column + span).reduce((sum, value) => sum + value, 0)
+    column += span
+    return width
+  })
   const laidOut = cells.map((html, index) => {
     const runs = bold ? htmlToRuns(html).map(run => ({ ...run, bold: true })) : htmlToRuns(html)
-    return fitCell(runs, Math.max(1, widths[index] - 2 * PADDING), measure)
+    return fitCell(runs, Math.max(1, cellWidths[index] - 2 * PADDING), measure)
   })
   const height = Math.max(LINE_HEIGHT, ...laidOut.map(cell => cell.lines.length * lineHeightFor(cell.size)))
-  return { cells: laidOut, height: height + 2 * PADDING }
+  return { cells: laidOut, widths: cellWidths, height: height + 2 * PADDING }
 }
 
 /** Berechnet die Seitenaufteilung beider Tabellen; reine Funktion für Tests. */
@@ -111,11 +144,11 @@ export function paginate(tables, measure, { usableHeight = PAGE.height - 2 * PAG
       y += row.height
     }
     // Kopf nicht allein am Seitenende
-    const firstRow = table.rows[0] ? layoutRow(table.rows[0], widths, measure) : null
+    const firstRow = table.rows[0] ? layoutRow(table.rows[0], widths, measure, { spans: table.spans?.[0] }) : null
     if (y > 0 && y + header.height + (firstRow?.height || 0) > usableHeight) { pages.push([]); y = 0 }
     place(header, 'header')
     table.rows.forEach((cells, rowIndex) => {
-      const row = rowIndex === 0 && firstRow ? firstRow : layoutRow(cells, widths, measure)
+      const row = rowIndex === 0 && firstRow ? firstRow : layoutRow(cells, widths, measure, { spans: table.spans?.[rowIndex] })
       // Zeilen nicht über Seiten teilen; auf neuer Seite den Tabellenkopf wiederholen
       if (y + row.height > usableHeight && y > header.height) { pages.push([]); y = 0; place(header, 'header') }
       place(row, 'row')

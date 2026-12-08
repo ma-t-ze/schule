@@ -8,7 +8,7 @@ const pages = [
     ...header(1, 1, [meta(14, 'Sozialform', 'Einzelarbeit'), meta(81.8, 'Zeitvorgabe', '20 Minuten'), title('Einpunktperspektive anwenden')]),
     ...section('01', 'Zeichne den Holzquader im Maßstab 1:1 von vorne in der Zentralperspektive.', 64, { bold: true }),
     text(25.1, 77.03, 'Verwende das beiliegende DIN-A4-Blatt im Hoch- oder Querformat, ein Lineal und'),
-    text(25.1, 83.13, 'einen Bleistift.'),
+    text(25.1, 83.13, 'einen Bleistift. Zeichne den Holzquader so, dass seine größte Fläche nach vorne zeigt.'),
     text(25.1, 89.23, 'Beachte die Konstruktionsregeln. Fluchtpunkt und Fluchtlinien sollen sichtbar bleiben.'),
     text(25.1, 95.33, 'Schreibe deinen Namen auf das Blatt.'),
     ...section('02', 'Zusatzaufgabe für Schnelle: Entwirf einen Mini-Bluetooth-Lautsprecher.', 104.1, { bold: true }),

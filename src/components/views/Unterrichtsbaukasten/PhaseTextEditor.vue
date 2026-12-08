@@ -1,7 +1,7 @@
 <script setup>
 // Kurzer Texteditor mit Fettschrift. Gespeichert wird Text mit **Fett**-Markierungen.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { PhTextB } from '@phosphor-icons/vue'
+import { PhListBullets, PhTextB } from '@phosphor-icons/vue'
 import { boldToHtml, domToRuns, normalizeDomChars, parseBold, plainLength, runsToBold } from './richText.js'
 
 const props = defineProps({
@@ -104,7 +104,21 @@ function onKeydown(event) {
   if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Enter') {
     event.preventDefault()
+    const line = lineBeforeCaret()
+    if (line.startsWith(BULLET)) {
+      // Leerer Listenpunkt beendet die Liste, sonst beginnt die nächste Zeile mit einem Punkt
+      if (line === BULLET && !selectedLength()) { for (let i = 0; i < BULLET.length; i++) document.execCommand('delete'); return }
+      if (length.value - selectedLength() + 1 + BULLET.length <= props.maxlength) { document.execCommand('insertLineBreak'); document.execCommand('insertText', false, BULLET) }
+      return
+    }
     if (length.value - selectedLength() + 1 <= props.maxlength) document.execCommand('insertLineBreak')
+    return
+  }
+  // „- “ am Zeilenanfang wird zum Listenpunkt
+  if (event.key === ' ' && !selectedLength() && lineBeforeCaret() === '-') {
+    event.preventDefault()
+    document.execCommand('delete')
+    document.execCommand('insertText', false, BULLET)
     return
   }
   const mod = (event.metaKey || event.ctrlKey) && !event.altKey
@@ -128,6 +142,43 @@ function insertPlain(text) {
 function onPaste(event) {
   event.preventDefault()
   insertPlain(event.clipboardData?.getData('text/plain') || '')
+}
+
+// Aufzählung: Zeilen beginnen mit „• “ (wird als normaler Text gespeichert)
+const BULLET = '• '
+// Text der aktuellen Zeile vor dem Cursor (Zeilenumbrüche sind <br>)
+function lineBeforeCaret() {
+  const selection = window.getSelection()
+  if (!selection?.rangeCount || !editor.value?.contains(selection.anchorNode)) return ''
+  const range = document.createRange()
+  range.setStart(editor.value, 0)
+  range.setEnd(selection.anchorNode, selection.anchorOffset)
+  let textBefore = ''
+  const walk = node => {
+    if (node.nodeType === 3) textBefore += node.nodeValue
+    else if (node.nodeName === 'BR') textBefore += '\n'
+    else node.childNodes.forEach(walk)
+  }
+  range.cloneContents().childNodes.forEach(walk)
+  return textBefore.slice(textBefore.lastIndexOf('\n') + 1)
+}
+// Listenpunkt am Anfang der aktuellen Zeile setzen oder entfernen
+function toggleList() {
+  if (document.activeElement !== editor.value) editor.value.focus()
+  const selection = window.getSelection()
+  if (!selection?.rangeCount) return
+  selection.collapseToStart()
+  const line = lineBeforeCaret()
+  for (let i = 0; i < line.length; i++) selection.modify('move', 'backward', 'character')
+  const rest = (() => { const range = document.createRange(); range.selectNodeContents(editor.value); range.setStart(selection.anchorNode, selection.anchorOffset); return range.toString() })()
+  if (rest.startsWith(BULLET)) {
+    for (let i = 0; i < BULLET.length; i++) document.execCommand('forwardDelete')
+    for (let i = 0; i < line.length - BULLET.length; i++) selection.modify('move', 'forward', 'character')
+  } else {
+    document.execCommand('insertText', false, BULLET)
+    for (let i = 0; i < line.length; i++) selection.modify('move', 'forward', 'character')
+  }
+  serialize()
 }
 
 function toggleBold() {
@@ -161,6 +212,16 @@ defineExpose({ focus: () => nextTick(() => editor.value?.focus()) })
         @click="toggleBold"
       >
         <PhTextB :size="20" weight="bold" />
+      </button>
+      <button
+        type="button"
+        class="bold-button"
+        title="Aufzählung (oder „- “ am Zeilenanfang)"
+        aria-label="Aufzählungspunkt"
+        @mousedown.prevent
+        @click="toggleList"
+      >
+        <PhListBullets :size="20" weight="bold" />
       </button>
     </div>
     <div class="field">
@@ -213,10 +274,10 @@ defineExpose({ focus: () => nextTick(() => editor.value?.focus()) })
   transition: border-color 0.2s, background-color 0.2s;
 }
 .editable :deep(strong), .editable :deep(b) { font-weight: 800; }
-.editable:hover { border-color: #ffffff55; }
+.editable:hover { border-color: color-mix(in srgb, currentColor 35%, transparent); }
 .readonly .editable, .readonly .editable:hover { border-color: transparent; cursor: default; }
-.editable:focus { border-color: #fff; background: #ffffff14; }
-.editable:empty::before { content: attr(data-placeholder); color: #ffffffa6; pointer-events: none; }
+.editable:focus { border-color: currentColor; background: color-mix(in srgb, currentColor 8%, transparent); }
+.editable:empty::before { content: attr(data-placeholder); color: currentColor; opacity: 0.65; pointer-events: none; }
 .bold-button {
   display: grid;
   place-items: center;

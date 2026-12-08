@@ -44,7 +44,8 @@ tbody th { text-align: left; font-weight: normal; }
 <div class="scroll"><table class="meta" aria-label="Angaben zur Unterrichtsstunde">
 <colgroup><col><col><col><col><col><col><col><col></colgroup>
 <thead><tr><th scope="col">Name</th><th scope="col">Klasse</th><th scope="col">Fach</th><th scope="col">Datum</th><th scope="col">Stunde</th><th scope="col">Ausbilder/-in</th><th scope="col">Mentor</th><th scope="col">Lernziele</th></tr></thead>
-<tbody><tr><td>Matthias&nbsp;Heckel</td><td>3TGG1/2</td><td>GMT</td><td>17.11.2026</td><td>10:35–<br>11:20</td><td>Andreas<br>Lorenschatt</td><td>Steffen<br>Bittmann</td><td>– Die SuS können beschreiben, dass ein Zeichen bzw. eine Zeichengruppe sich von dem dadurch ausgelösten Gedanken unterscheiden kann.<br>– Die SuS können Ähnlichkeit, Konvention und Zusammenhang als Gründe dafür nennen und beschreiben, warum ein Zeichen bestimmte Gedanken auslöst.</td></tr></tbody></table>
+<tbody><tr><td>Matthias&nbsp;Heckel</td><td>3TGG1/2</td><td>GMT</td><td>17.11.2026</td><td>10:35–<br>11:20</td><td>Andreas<br>Lorenschatt</td><td>Steffen<br>Bittmann</td><td>– Die SuS können beschreiben, dass ein Zeichen bzw. eine Zeichengruppe sich von dem dadurch ausgelösten Gedanken unterscheiden kann.<br>– Die SuS können Ähnlichkeit, Konvention und Zusammenhang als Gründe dafür nennen und beschreiben, warum ein Zeichen bestimmte Gedanken auslöst.</td></tr>
+<tr><th scope="row" class="fixed" colspan="3"><strong>Thema der Stunde</strong></th><td colspan="5"></td></tr></tbody></table>
 <table aria-label="Unterrichtsverlauf"><colgroup><col style="width:12.5%"><col style="width:21.6%"><col style="width:40.5%"><col style="width:12.7%"><col style="width:12.7%"></colgroup><thead><tr><th class="phase" scope="col">Phase / Zeit</th><th class="students" scope="col">Schüler-Aktivität</th><th class="teacher" scope="col">Lehrer-Aktivität</th><th class="method" scope="col">Methode</th><th class="media" scope="col">Medien</th></tr></thead><tbody>
 <tr><th scope="row"><strong>Einstieg</strong><br>10:35<br>(2 Min.)</th><td>Die SuS hören zu und erfassen das Thema der Stunde.</td><td>Die Lehrkraft stellt einen Bezug zu den vorangegangenen Unterrichtsstunden her und nennt das Thema der heutigen Stunde.</td><td>Lehrervortrag</td><td>Beamer, Präsentation</td></tr>
 <tr><th scope="row"><strong>Erarbeitung</strong><br>10:37<br>(15 Min.)</th><td>Die SuS betrachten drei kurze Werbevideos, analysieren die dargestellten Situationen und erläutern die Ursachen der Missverständnisse.</td><td>Die Lehrkraft zeigt drei Werbevideos, moderiert das anschließende Unterrichtsgespräch und fragt nach den Ursachen der Verwechslungen. Bei Bedarf unterstützt sie die SuS durch gezielte Leitfragen und hält die erarbeiteten Ursachen auf den Folien fest.</td><td>Unterrichtsgespräch</td><td>Beamer, Werbevideos</td></tr>
@@ -113,7 +114,11 @@ function safeHtml(html) {
 
 // Ohne gültige Plan-ID (Reiter „Vorlage“) ist die Seite schreibgeschützt; lesen kann der Baukasten trotzdem.
 const editable = !!planId && /^[a-zA-Z0-9-]{1,100}$/.test(planId);
-const cells = [...document.querySelectorAll('tbody th, tbody td')];
+// Feste Beschriftungen (class="fixed") sind keine bearbeitbaren Zellen
+const cells = [...document.querySelectorAll('tbody th, tbody td')].filter(cell => !cell.classList.contains('fixed'));
+// Zeile „Thema der Stunde“ kam später hinzu: ältere gespeicherte Stände haben an dieser Stelle noch keine Zelle
+const topicIndex = cells.indexOf(document.querySelector('table.meta tbody tr:nth-child(2) td'));
+const migrate = list => (Array.isArray(list) && list.length === cells.length - 1 && topicIndex >= 0 ? [...list.slice(0, topicIndex), '', ...list.slice(topicIndex)] : list);
 // Ursprüngliche Texte der Vorlage festhalten, bevor gespeicherte Änderungen geladen werden
 const templateHtml = cells.map(cell => cleanCellHtml(cell));
 let save = () => false;
@@ -127,10 +132,12 @@ if (editable) {
   const restore = raw => {
     try {
       const saved = JSON.parse(raw);
+      if (saved && saved.v === 2) saved.cells = migrate(saved.cells);
+      const legacy = Array.isArray(saved) ? migrate(saved) : saved;
       const skip = cell => cell === document.activeElement;
       // Format 2: { v: 2, cells: [html] }; älteres Format: [reiner Text]
       if (saved && saved.v === 2 && Array.isArray(saved.cells) && saved.cells.length === cells.length && saved.cells.every(value => typeof value === 'string')) cells.forEach((cell, index) => { if (!skip(cell)) cell.innerHTML = safeHtml(saved.cells[index]); });
-      else if (Array.isArray(saved) && saved.length === cells.length && saved.every(value => typeof value === 'string')) cells.forEach((cell, index) => { if (!skip(cell)) cell.innerText = saved[index]; });
+      else if (Array.isArray(legacy) && legacy.length === cells.length && legacy.every(value => typeof value === 'string')) cells.forEach((cell, index) => { if (!skip(cell)) cell.innerText = legacy[index]; });
       else if (saved === null) cells.forEach((cell, index) => { if (!skip(cell)) cell.innerHTML = templateHtml[index]; });
     } catch {}
   };
@@ -260,7 +267,9 @@ if (editable) {
           label: table.getAttribute('aria-label') || '',
           headers: headers.map(th => th.textContent.trim()),
           widths,
-          rows: [...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(cell => cleanCellHtml(cell)))
+          rows: [...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(cell => cleanCellHtml(cell))),
+          // Spaltenspannen je Zeile (z. B. „Thema der Stunde“ über die restlichen Spalten)
+          spans: [...table.querySelectorAll('tbody tr')].map(tr => [...tr.children].map(cell => cell.colSpan || 1))
         };
       });
     },

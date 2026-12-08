@@ -35,11 +35,12 @@ const weight = w => (w === 'bold' ? 500 : 400)
       <div v-for="(items, index) in pages" :key="index" class="paper-frame" :style="{ height: `${1122.52 * scale}px` }"><article :ref="index === 0 ? el => paper = el : undefined" class="a4-paper" :style="{ transform: `scale(${scale})` }">
         <svg viewBox="0 0 210 297" role="img" :aria-label="`Arbeitsblatt ${title}, Seite ${index + 1} von ${pages.length}`" xmlns="http://www.w3.org/2000/svg" font-family="Jost, sans-serif">
           <template v-for="(item, i) in items" :key="i">
-            <text v-if="item.t === 'text'" :x="item.x" :y="item.y" :font-size="item.s" :font-weight="weight(item.w)" :text-anchor="item.anchor" :fill="INK">{{ item.v }}</text>
+            <text v-if="item.t === 'text'" :x="item.x" :y="item.y" :font-size="item.s" :font-weight="weight(item.w)" :text-anchor="item.anchor" :fill="INK" :transform="item.angle ? `rotate(${-item.angle} ${item.x} ${item.y})` : undefined">{{ item.v }}</text>
             <text v-else-if="item.t === 'runs'" :x="item.x" :y="item.y" :font-size="item.s" :fill="INK"><tspan v-for="part in item.parts" :key="part.v" :dx="part.gap || 0" :font-weight="weight(part.w)">{{ part.v }}</tspan></text>
             <line v-else-if="item.t === 'line'" :x1="item.x1" :y1="item.y1" :x2="item.x2" :y2="item.y2" :stroke="item.c" :stroke-width="item.sw" />
             <rect v-else-if="item.t === 'rect'" :x="item.x" :y="item.y" :width="item.w" :height="item.h" :fill="item.fill" :stroke="item.stroke" :stroke-width="item.sw" />
             <polyline v-else-if="item.t === 'poly'" :points="item.points.map(point => point.join(',')).join(' ')" fill="none" :stroke="RULE" :stroke-width="item.sw" />
+            <polygon v-else-if="item.t === 'tri'" :points="item.points.map(point => point.join(',')).join(' ')" :fill="RULE" />
             <circle v-else-if="item.t === 'dot'" :cx="item.x" :cy="item.y" :r="item.r" :fill="RULE" />
             <image v-else-if="item.t === 'image'" :href="item.href" :x="item.x" :y="item.y" :width="item.w" :height="item.h"><title v-if="item.alt">{{ item.alt }}</title></image>
           </template>

@@ -15,6 +15,10 @@ export const line = (x1, y1, x2, y2, c = RULE, sw = 0.26) => ({ t: 'line', x1, y
 export const box = (x, y, w, h, extra = {}) => ({ t: 'rect', x, y, w, h, fill: 'none', stroke: RULE, sw: 0.26, ...extra })
 export const blank = (x1, x2, y) => line(x1, y, x2, y, RULE, 0.26)
 export const dot = (x, y, r = 0.75) => ({ t: 'dot', x, y, r })
+// Gefülltes Dreieck (z. B. Maßpfeil)
+export const tri = points => ({ t: 'tri', points })
+// Gedrehter Text (Winkel gegen den Uhrzeigersinn, z. B. 90 für senkrechte Maßzahlen)
+export const rotated = (x, y, v, s, angle, anchor = 'middle') => ({ ...text(x, y, v, s, 'normal', anchor), angle })
 
 // Aufgabenkopf: graue Nummernbox und Titel (eine oder mehrere Zeilen)
 export const section = (number, title, top, { bold = false } = {}) => [
@@ -72,7 +76,13 @@ export async function exportPdf(pages, { title: documentTitle, filename }) {
     for (const item of items) {
       if (item.t === 'text') {
         pdf.setFont('Jost', item.w); pdf.setFontSize(item.s * PT); pdf.setTextColor(INK)
-        pdf.text(item.v, item.x, item.y, item.anchor === 'middle' ? { align: 'center' } : item.anchor === 'end' ? { align: 'right' } : undefined)
+        const align = item.anchor === 'middle' ? 'center' : item.anchor === 'end' ? 'right' : undefined
+        if (item.angle) {
+          // jsPDF richtet gedrehten Text nicht aus: Startpunkt entlang der Leserichtung verschieben
+          const shift = align === 'center' ? pdf.getTextWidth(item.v) / 2 : align === 'right' ? pdf.getTextWidth(item.v) : 0
+          const rad = item.angle * Math.PI / 180
+          pdf.text(item.v, item.x - shift * Math.cos(rad), item.y + shift * Math.sin(rad), { angle: item.angle })
+        } else pdf.text(item.v, item.x, item.y, align ? { align } : undefined)
       } else if (item.t === 'runs') {
         let x = item.x
         for (const part of item.parts) {
@@ -88,6 +98,8 @@ export async function exportPdf(pages, { title: documentTitle, filename }) {
       } else if (item.t === 'poly') {
         pdf.setDrawColor(RULE); pdf.setLineWidth(item.sw); pdf.setLineJoin('miter')
         for (let i = 1; i < item.points.length; i++) pdf.line(...item.points[i - 1], ...item.points[i])
+      } else if (item.t === 'tri') {
+        pdf.setFillColor(RULE); pdf.triangle(...item.points.flat(), 'F')
       } else if (item.t === 'dot') {
         pdf.setFillColor(RULE); pdf.circle(item.x, item.y, item.r, 'F')
       } else if (item.t === 'image') {

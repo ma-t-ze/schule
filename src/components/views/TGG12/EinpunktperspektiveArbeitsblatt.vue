@@ -16,7 +16,7 @@ const pages = [
     line(146.7, 135.3, 101.01, 63.9, RULE, 0.15),
     { t: 'poly', points: [[96.4, 101.1], [100.95, 94], [120.26, 94], [124.8, 101.1]], sw: 0.7 },
     box(96.4, 101.1, 28.4, 19.9, { sw: 0.7 }),
-    ...section('01', 'Die Zentralperspektive mit Fachbegriffen beschreiben', 145),
+    ...section('01', 'Die Zentralperspektive mit Fachbegriffen beschreiben', 145, { bold: true }),
     text(25.1, 158, 'Fülle den Lückentext aus. Verwende dafür die Begriffe unten.'),
     ...gapText([
       { n: 'a)', parts: ['Waagerechte und senkrechte Kanten bleiben', [114.3, 154.3], [154.3, '.']] },
@@ -26,12 +26,12 @@ const pages = [
       { parts: ['und geht durch den Fluchtpunkt.'] }
     ], 169, 11.9),
     ...terms(225.5, [['Horizontlinie', 44.8, 71.8], ['parallel', 73.9, 91.14], ['Fluchtpunkt', 93.24, 117.75], ['Fluchtlinien', 119.85, 144.43]]),
-    ...section('02', 'Zeichnung beschriften', 242),
+    ...section('02', 'Zeichnung beschriften', 242, { bold: true }),
     text(25.1, 255, 'Beschrifte in der obigen Zeichnung die Horizontlinie, den Fluchtpunkt und eine Fluchtlinie.')
   ],
   [
     ...header(2, 2, [runs(14, 45.8, 3.175, [{ v: 'Arbeitsblatt' }, { v: 'Grundlagen der Einpunktperspektive', w: 'bold', gap: 1.6 }])]),
-    ...section('03', 'Verhalten der Oberseite', 51.1),
+    ...section('03', 'Verhalten der Oberseite', 51.1, { bold: true }),
     text(25.1, 64.03, 'Halte den Holzquader frontal vor dich auf Augenhöhe. Bewege ihn langsam nach oben und'),
     text(25.1, 70.13, 'unten, ohne ihn zu drehen. Achte darauf, wie sich dabei die sichtbare Oberseite verändert,'),
     text(25.1, 76.23, 'und ergänze den Satz mit dem passenden Begriff.'),
