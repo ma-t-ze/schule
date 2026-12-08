@@ -96,7 +96,7 @@ const groups = [
     { number: 10, title: 'Semiotische Analyse', to: { name: '3tgg12-semiotische-analyse' } },
     { number: 14, title: 'Zeichen, Objekt und Interpretant', href: '/material/3tgg12/3TGG1_2_Zeichen_Objekt_Interpretant.pdf' },
     { number: 15, title: 'Ikon, Index und Symbol', href: '/material/3tgg12/3TGG1_2_Ikon_Index_Symbol.pdf' },
-    { number: 16, title: 'Plakatwettbewerb Zeichenanalyse', inactive: true }
+    { number: 16, title: 'Plakatwettbewerb Zeichenanalyse', href: '/material/3tgg12/3TGG1_2_Plakatwettbewerb_Zeichenanalyse.pdf' }
   ] }
 ]
 </script>
