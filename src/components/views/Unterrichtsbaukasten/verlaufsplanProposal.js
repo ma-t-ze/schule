@@ -213,3 +213,15 @@ export function planChanges(structure, proposal, minutes = [], limits = FALLBACK
   })
   return changes
 }
+
+// Hinweis zur Zeitplanung im Vorschlag: { severity, text }
+export function describeSchedule(schedule) {
+  if (schedule.start === null) return { severity: 'warn', text: 'Kein Stundenbeginn gefunden. Trage im Verlaufsplan unter „Stunde“ die Uhrzeit ein (z. B. „10:35–11:20“), dann werden die Anfangszeiten der Phasen berechnet.' }
+  if (schedule.rows.some(row => !row.minutes)) return { severity: 'warn', text: 'Nicht für alle Phasen ist eine Dauer bekannt. Anfangszeiten werden nur bis zur ersten Phase ohne Dauer berechnet.' }
+  const end = formatClock(schedule.start + schedule.total)
+  if (schedule.lessonMinutes !== null && schedule.total !== schedule.lessonMinutes) {
+    const difference = schedule.total - schedule.lessonMinutes
+    return { severity: 'warn', text: `Die Phasen ergeben ${schedule.total} Min. (Ende ${end}), die Stunde dauert laut „Stunde“ ${schedule.lessonMinutes} Min. (${difference > 0 ? `${difference} Min. zu viel` : `${-difference} Min. zu wenig`}).` }
+  }
+  return { severity: 'info', text: `Anfangszeiten berechnet ab ${formatClock(schedule.start)}: ${schedule.total} Min., Ende ${end}.` }
+}
