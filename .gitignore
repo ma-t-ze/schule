@@ -45,3 +45,6 @@ php
 
 # Private local attendance PDFs; never commit or deploy
 /local-anwesenheit/
+
+# Lokale Testdaten des Präsentationsboards; nie committen
+/local-praesentationsboard/

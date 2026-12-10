@@ -23,6 +23,31 @@ export default [
     component: () => import('@/components/views/Unterrichtsbaukasten/Phasenuebersicht.vue')
   },
   {
+    // Präsentationsboard: Upload für die Klasse und Board für den Beamer, daher ohne Anmeldung erreichbar
+    path: '/unterricht-planen/praesentationsboard/upload',
+    name: 'praesentationsboard-upload',
+    component: () => import('@/components/views/Unterrichtsbaukasten/praesentation/PraesentationsUpload.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    path: '/unterricht-planen/praesentationsboard/board',
+    name: 'praesentationsboard-board',
+    component: () => import('@/components/views/Unterrichtsbaukasten/praesentation/PraesentationsBoard.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    path: '/unterricht-planen/praesentationsboard/beispiel',
+    name: 'praesentationsboard-beispiel',
+    component: () => import('@/components/views/Unterrichtsbaukasten/praesentation/PraesentationsBeispiel.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    path: '/unterricht-planen/praesentationsboard/admin',
+    name: 'praesentationsboard-admin',
+    component: () => import('@/components/views/Unterrichtsbaukasten/praesentation/PraesentationsAdmin.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/unterricht-planen/unterrichtsbaukasten',
     name: 'unterrichtsbaukasten',
     component: () => import('@/components/views/Unterrichtsbaukasten/Unterrichtsbaukasten.vue'),

@@ -23,9 +23,12 @@ import EpaDialog from './components/EpaDialog.vue'
 import TheoryDialog from './components/TheoryDialog.vue'
 import LearningTheoriesPanel from './components/LearningTheoriesPanel.vue'
 import PhaseOverviewPanel from './components/PhaseOverviewPanel.vue'
+import ArbeitsauftragPanel from './components/ArbeitsauftragPanel.vue'
 import DraftHistoryPanel from './components/DraftHistoryPanel.vue'
 import PlanProposalDialog from './components/PlanProposalDialog.vue'
 import ReviewPanel from './components/ReviewPanel.vue'
+import { importHierarchicalList } from './hierarchicalStoryMapping.js'
+import { readMaterialDocument } from './materialDocuments.js'
 import { planProposalPrompt, parsePlanProposal, planChanges, planLimits, planSchedule, describeSchedule } from './verlaufsplanProposal.js'
 import { TEMPLATE_TAB, loadPlanVersions, savePlanVersions, addPlanVersion, removePlanVersion, removeAllPlanVersions, versionLabel, versionsKey } from './planVersions.js'
 import { addSuggestedSubtasks, replaceEntrySubtasks, replaceTaskSubtasks } from './lessonSubtasks.js'
@@ -74,6 +77,25 @@ const visibleStoryMapping = computed({
   get: () => lessonDraft.value.trim() ? lessonDraft.value : emptyStoryMapping,
   set: value => { lessonDraft.value = value }
 })
+const listUploadInput = ref(null)
+const listUploadMessage = ref('')
+const listUploadError = ref(false)
+async function uploadHierarchicalList(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  listUploadMessage.value = ''
+  listUploadError.value = false
+  try {
+    const text = importHierarchicalList(await readMaterialDocument(file), visibleStoryMapping.value)
+    if (lessonDraft.value.trim() && !window.confirm('Die grünen, blauen und gelben Karten werden durch die hochgeladene Liste ersetzt. Titel und Kopftext bleiben erhalten. Fortfahren?')) return
+    lessonDraft.value = text
+    listUploadMessage.value = `„${file.name}“ wurde ins Storymapping übernommen.`
+  } catch (failure) {
+    listUploadError.value = true
+    listUploadMessage.value = failure.message || 'Die Liste konnte nicht gelesen werden.'
+  }
+}
 const draftHistory = ref(exampleDrafts())
 const activeDraftId = ref(crypto.randomUUID())
 const legacyDraft = ref('')
@@ -369,6 +391,9 @@ phaseChannel.onmessage = event => {
   if (data?.draftId !== activeDraftId.value || phasesLocked.value) { publishPhaseOverview(); return }
   // Nur die Dauer wird übernommen; Text und Überschrift des Phasenscreens ändern das Storymapping nicht
   if (data.type === 'minutes') storyBoard.value?.setPhaseMinutes(data.index, data.value)
+}
+function openPresentationPage(page) {
+  if (!window.open(`/unterricht-planen/praesentationsboard/${page}`, `unterricht-praesentationsboard-${page}`)) error.value = 'Das Fenster konnte nicht geöffnet werden. Bitte Pop-ups erlauben.'
 }
 function openPhaseOverview(view = 'admin') {
   publishPhaseOverview()
@@ -713,6 +738,12 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
       <section class="mapping-section" aria-labelledby="proposal-heading"><div class="column-heading"><p class="eyebrow">STUNDENENTWURF</p><div class="mapping-heading-row"><h2 id="proposal-heading" ref="centerHeading" tabindex="-1">Aktuelles Storymapping</h2><Button label="Als PDF herunterladen" outlined size="small" @click="storyBoard?.exportPdf()" /></div></div>
         <p v-if="!lessonDraft" class="help">Das Grundgerüst ist noch unausgefüllt. Ergänze passende Handlungsschritte oder erstelle einen Vorschlag.</p>
           <StoryMappingBoard :key="boardVersion" ref="storyBoard" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" />
+          <div class="list-upload">
+            <Button label="Storymapping als hierarchische Liste hochladen" outlined size="small" :disabled="phasesLocked" @click="listUploadInput?.click()" />
+            <input ref="listUploadInput" type="file" accept=".txt,.md,.docx" class="sr-only" tabindex="-1" aria-hidden="true" @change="uploadHierarchicalList">
+            <p class="help">Datei als .txt, .md oder .docx, nummeriert als „1 Einstieg (ca. 5 Min.)“, „1.1 Task“, „1.1.1 Subtask“.</p>
+            <Message v-if="listUploadMessage" :severity="listUploadError ? 'error' : 'success'" :closable="false">{{ listUploadMessage }}</Message>
+          </div>
           <Panel header="Verlaufsplan" toggleable style="margin-top: 24px">
             <Button :label="planBusy ? 'Vorschlag wird erstellt …' : 'Aus Storymapping vorschlagen'" :loading="planBusy" :disabled="!canProposePlan && !planBusy" size="small" style="margin-right: 12px" title="Codex schlägt Inhalte für den Verlaufsplan vor. Du entscheidest danach Feld für Feld, was übernommen wird." @click="proposePlan" /><span v-if="!aiLocal" class="local-only" style="margin-right: 12px" title="Diese KI-Funktion benötigt den lokalen Codex-Dienst und steht online nicht zur Verfügung.">Nur lokal</span>
             <Button :label="planPdfBusy ? 'PDF wird erstellt …' : 'Als PDF herunterladen'" :loading="planPdfBusy" outlined size="small" style="margin-right: 12px" @click="downloadPlanPdf" />
@@ -728,6 +759,15 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
             <iframe ref="planFrame" :key="`${activeDraftId}-${planVersions.active}-${boardVersion}`" :src="planSrc" :title="activePlanId ? 'Verlaufsplan, Entwurf' : 'Verlaufsplan, Vorlage'" scrolling="no" @load="resizePlanFrame" style="display: block; width: 100%; height: 0; margin-top: 12px; border: 1px solid #dce3dd"></iframe>
           </Panel>
           <PhaseOverviewPanel :phases="storyBoard?.phaseOverview || []" :locked="phasesLocked" :set-minutes="(index, value) => storyBoard?.setPhaseMinutes(index, value)" @open="openPhaseOverview" />
+          <Panel header="Präsentationsboard" toggleable style="margin-top: 24px">
+            <div class="board-buttons">
+              <Button label="Upload" outlined size="small" title="Seite für die Klasse: zwei SVG-Dateien hochladen, testen und zum Board schicken" @click="openPresentationPage('upload')" />
+              <Button label="Board öffnen" size="small" title="Alle animierten Initialen für den Beamer, höchstens 8 pro Seite" @click="openPresentationPage('board')" />
+              <Button label="Board Admin" outlined size="small" title="Hochgeladene Buchstaben ansehen und einzelne löschen" @click="openPresentationPage('admin')" />
+              <Button label="Beispielansicht" outlined size="small" title="So sieht das Board mit 23 hochgeladenen Buchstaben aus" @click="openPresentationPage('beispiel')" />
+            </div>
+          </Panel>
+          <ArbeitsauftragPanel :class-id="classIds[0] || ''" :lesson-title="draftTitle(visibleStoryMapping)" />
           <DraftHistoryPanel :drafts="draftHistory" :active-id="activeDraftId" :busy="busy" :sync-label="syncLabel" :sync-error="syncState === 'error'" @open="openDraft" @delete="requestDeleteDraft" @resync="syncDrafts" />
           <Panel v-if="rawResponse" header="Antwort im Original" toggleable class="notes-panel"><label for="raw-response" class="sr-only">Vollständige Antwort bearbeiten</label><Textarea id="raw-response" v-model="rawResponse" rows="12" /></Panel>
           <Panel v-if="legacyDraft" header="Bisheriger vollständiger Entwurf" toggleable collapsed class="notes-panel"><p class="help">Dein Entwurf aus der vorherigen Ansicht bleibt hier erhalten.</p><label for="legacy-draft" class="sr-only">Bisherigen Entwurf bearbeiten</label><Textarea id="legacy-draft" v-model="legacyDraft" rows="12" /></Panel>
@@ -779,6 +819,9 @@ p { line-height: 1.6; }
 .inactive-design { opacity: .48; }
 .builder-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
 .mapping-section { margin-top: 36px; }
+.list-upload { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 16px; }
+.list-upload .help { margin: 0; }
+.board-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .mapping-heading-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .mapping-heading-row h2 { margin: 0; }
 .column { min-width: 0; }

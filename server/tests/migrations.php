@@ -16,7 +16,7 @@ function runMigrations($directory) {
 }
 function resetTestDatabase(PDO $db) {
     // Fixed test-only database and fixed table list; never use production config.
-    foreach (['school_upcoming', 'school_exam_checklists', 'school_exam_accommodations', 'school_seating', 'school_lesson_documents', 'school_lesson_drafts', 'school_schema_migrations'] as $table) $db->exec("DROP TABLE IF EXISTS `$table`");
+    foreach (['school_upcoming', 'school_exam_checklists', 'school_exam_accommodations', 'school_seating', 'school_lesson_documents', 'school_lesson_drafts', 'school_letter_board', 'school_schema_migrations'] as $table) $db->exec("DROP TABLE IF EXISTS `$table`");
 }
 try {
     resetTestDatabase($db);

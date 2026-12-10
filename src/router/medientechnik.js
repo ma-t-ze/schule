@@ -13,6 +13,12 @@ export default [
     meta: { requiresAuth: true }
   },
   {
+    path: '/3bkgd1-1-met/buchstaben-verformen',
+    name: 'met-buchstaben-verformen',
+    component: () => import('@/components/views/BKGD1MET/BuchstabenVerformen.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/medientechnik',
     name: 'medientechnik',
     component: () => import('@/components/views/Medientechnik/MedientechnikPage.vue'),

@@ -2,64 +2,8 @@
 import { ref } from 'vue'
 import Panel from 'primevue/panel'
 import PdfVorschau from '../TGG12/PdfVorschau.vue'
+import { classes } from './assignmentClasses.js'
 
-const classes = [
-  { name: '3BKGD1/1 MET', items: [
-    { title: 'Designvorlage Klassenarbeit', url: '/designvorlagen/klassenarbeiten/3bkgd1-1-met', type: 'worksheet' },
-    { title: 'Designvorlage A4', url: '/designvorlagen/a4/3bkgd1-1-met', type: 'worksheet' },
-    { title: 'Korrekturvorschläge Klassenarbeit 01', url: '/3bkgd1-1-met/korrekturvorschlaege-klassenarbeit-01', type: 'worksheet' },
-    { title: 'Bewertungsbogen Klassenarbeit 01', url: '/3bkgd1-1-met/bewertungsbogen-klassenarbeit-01', type: 'worksheet' },
-    { title: 'Kahoot Farbmischsysteme und Programme BKGD', url: '/kahoot-farbmischsysteme-programme-bkgd', type: 'app' },
-    { title: 'Programme im ersten Jahr Medientechnik', url: '/programme-medientechnik-erstes-jahr', type: 'app' },
-    { title: 'Hardwarekomponenten', url: '/hardwarekomponenten', type: 'app' },
-    { title: 'Farbmischsysteme', url: '/farbmischsysteme', type: 'app' }
-  ] },
-  { name: '3BKGD1_1_GRD', items: [
-    { title: 'Designvorlage Klassenarbeit', url: '/designvorlagen/klassenarbeiten/3bkgd1-1-grd', type: 'worksheet' },
-    { title: 'Designvorlage A4', url: '/designvorlagen/a4/3bkgd1-1-grd', type: 'worksheet' },
-    { title: 'Klassenarbeit 01', url: '/3bkgd1-1-grd/klassenarbeit-01', type: 'worksheet' },
-    { title: 'InDesign-Seiten übernehmen', url: '/3bkgd1-1-grd/indesign-seiten-uebernehmen', type: 'worksheet' }
-  ] },
-  { name: '1BFD1 BPK', items: [
-    { title: 'Designvorlage Klassenarbeit', url: '/designvorlagen/klassenarbeiten/1bfd1-bpk', type: 'worksheet' },
-    { title: 'Designvorlage A4', url: '/designvorlagen/a4/1bfd1-bpk', type: 'worksheet' },
-    { title: 'Umfang Klassenarbeit 01', url: '/1bfd1/umfang-klassenarbeit-01', type: 'worksheet' },
-    { title: 'Klassenarbeit 01', url: '/1bfd1/klassenarbeit-01', type: 'worksheet' },
-    { title: 'Photoshop: Käfer retuschieren', url: '/1bfd1/kaefer-retuschieren', type: 'app' },
-    { title: 'Kopierstempel in Photoshop', url: '/1bfd1/medientechnik/adobe-photoshop/mini-tutorials/kopierstempel', type: 'app' }
-  ] },
-  { name: '3TGG1/2', items: [
-    { title: 'Designvorlage Klassenarbeit', url: '/designvorlagen/klassenarbeiten/3tgg1-2', type: 'worksheet' },
-    { title: 'Designvorlage A4', url: '/designvorlagen/a4', type: 'worksheet' },
-    { title: 'Beispiel Arbeitsblatt – Designreferenz', url: '/material/3tgg12/beispiel-arbeitsblatt.pdf', type: 'pdf', folder: 'Arbeitsaufträge', subject: 'Designreferenz' },
-    { title: 'Klassenarbeit 01', url: '/3tgg12/klassenarbeit-01', type: 'worksheet' },
-    { title: 'Grundlagen der Einpunktperspektive', url: '/3tgg12/grundlagen-einpunktperspektive', type: 'worksheet', subject: 'Räumliche Darstellung' },
-    { title: 'Einpunktperspektive anwenden', url: '/3tgg12/einpunktperspektive-produktdesign', type: 'worksheet', subject: 'Räumliche Darstellung' },
-    { title: 'Dreiseitenansicht', url: '/3tgg12/dreiseitenansicht', type: 'worksheet', subject: 'Räumliche Darstellung' },
-    { title: 'Visuelle Kommunikation mit Punkt und Linie', url: '/material/3tgg12/Visuelle_Kommunikation_mit_Punkt_und_Linie.pdf', type: 'pdf' },
-    { title: 'Der Punkt und Punktportraits', url: '/material/3tgg12/Der_Punkt_und_Punktportraits.pdf', type: 'pdf' },
-    { title: 'Die Linie und Linienportraits', url: '/material/3tgg12/Die_Linie_und_Linienportraits.pdf', type: 'pdf' },
-    { title: 'Die Fläche und Flächenportraits', url: '/material/3tgg12/Die_Flaeche_und_Flaechenportraits.pdf', type: 'pdf' },
-    { title: 'Sehvorgang', url: '/material/3tgg12/Sehvorgang.pdf', type: 'pdf' },
-    { title: 'Eine andere Geschichte des Farbensehens', url: '/material/3tgg12/Eine_andere_Geschichte_des_Farbensehens.pdf', type: 'pdf' },
-    { title: 'Gestaltgesetze und Kunst vs. Design', url: '/material/3tgg12/Gestaltgesetze_und_Kunst_VS_Design.pdf', type: 'pdf', folder: 'Präsentationen' },
-    { title: 'Rückblick', url: '/material/3tgg12/Rueckblick.pdf', type: 'pdf' },
-    { title: 'Semiotik', url: '/material/3tgg12/Semiotik.pdf', type: 'pdf' },
-    { title: 'Zeichen und Bezeichnetes', url: '/3tgg12/zeichen-und-bezeichnetes', type: 'worksheet' },
-    { title: 'Zeichen, Objekt und Interpretant', url: '/material/3tgg12/3TGG1_2_Zeichen_Objekt_Interpretant.pdf', type: 'pdf' },
-    { title: 'Ikon, Index und Symbol', url: '/material/3tgg12/3TGG1_2_Ikon_Index_Symbol.pdf', type: 'pdf' },
-    { title: 'Plakatwettbewerb – Zeichenanalyse', url: '/material/3tgg12/3TGG1_2_Plakatwettbewerb_Zeichenanalyse.pdf', type: 'pdf' },
-    { title: 'Helligkeit und Sättigung', url: '/3tgg12/helligkeit-und-saettigung', type: 'app' },
-    { title: 'Projektion nach DIN ISO 5456', url: '/3tgg12/projektion-nach-din-iso-5456/1', type: 'app' },
-    { title: 'Zeichenspiel', url: '/3tgg12/zeichen-spiel', type: 'app' }
-  ] },
-  { name: '3TGG2', items: [
-    { title: 'Designvorlage Klassenarbeit', url: '/designvorlagen/klassenarbeit/3tgg2', type: 'worksheet' },
-    { title: 'Designvorlage A4', url: '/designvorlagen/a4/3tgg2', type: 'worksheet' },
-    { title: 'Klassenarbeit 01', url: '/3tgg2/klassenarbeit-01', type: 'worksheet' },
-    { title: 'Projekt- und Designmanagement', url: '/3tgg2/entwicklung-einer-app-design-thinking', type: 'app' }
-  ] }
-]
 const selected = ref(null)
 const kind = item => item.type === 'pdf' ? 'PDF' : item.type === 'worksheet' ? 'Arbeitsblatt · PDF-Ausgabe' : 'Anwendung'
 const folders = ['Klassenarbeiten', 'Präsentationen', 'Arbeitsaufträge', 'Interaktiv']

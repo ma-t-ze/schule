@@ -8,7 +8,7 @@
  "berufsfeld": "",
  "bemerkungen": "In Absprache mit dem LLPA findet der Unterricht in einer Schülergruppe mit planmäßig 12 Schülern statt.",
  "bemerkungen2": "",
- "klasse": "1BFD1 GrB",
+ "klasse": "1BFD1",
  "einzelberuf": "",
  "unterrichtsform": "voll",
  "lehrbuch": "",
@@ -17,42 +17,42 @@
    "datum": "13.01.2027",
    "tag": "Mi",
    "dauer": "45",
-   "thema": "Die physiologischen Grundlagen der Farbempfindung",
+   "thema": "Farbeigenschaften: Farbton, Helligkeit und Sättigung",
    "pruefung": true
   },
   {
    "datum": "13.01.2027",
    "tag": "Mi",
    "dauer": "45",
-   "thema": "Der Einfluss benachbarter Farben auf die Farbwahrnehmung",
+   "thema": "Farbharmonien I: Komplementäre Harmonie aus Gegensätzen im Farbkreis",
    "pruefung": true
   },
   {
    "datum": "20.01.2027",
    "tag": "Mi",
    "dauer": "45",
-   "thema": "Farben nach Farbton, Helligkeit und Sättigung unterscheiden",
+   "thema": "Farbharmonien II: Monochrome Harmonie als Abstufung eines Farbtons",
    "pruefung": true
   },
   {
    "datum": "20.01.2027",
    "tag": "Mi",
    "dauer": "45",
-   "thema": "Farben passend zur gewünschten Wirkung auswählen",
+   "thema": "Farbharmonien III: Analoge Harmonie aus Nachbarn im Farbkreis",
    "pruefung": true
   },
   {
    "datum": "27.01.2027",
    "tag": "Mi",
    "dauer": "45",
-   "thema": "Farbkontraste erkennen und gezielt einsetzen",
+   "thema": "Farbharmonien IV: Akzentharmonie aus Grundfarbe und Akzentfarbe",
    "pruefung": true
   },
   {
    "datum": "27.01.2027",
    "tag": "Mi",
    "dauer": "45",
-   "thema": "Mit Sonderfarben gestalten",
+   "thema": "Sonderfarben: Gold, Silber, Neon und weitere Effektfarben",
    "pruefung": true
   }
  ],
