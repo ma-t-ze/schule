@@ -1,0 +1,421 @@
+{
+ "kurs": "25",
+ "pzr": "1",
+ "name": "Heckel",
+ "vorname": "Matthias",
+ "schule": "Carl-Hofer-Schule Karlsruhe",
+ "fach": "Gestaltung / Grafik / Design",
+ "berufsfeld": "",
+ "bemerkungen": "In Absprache mit dem LLPA findet der Unterricht in einer Schülergruppe mit planmäßig 12 Schülern statt.",
+ "bemerkungen2": "",
+ "klasse": "1BFD1 GrB",
+ "einzelberuf": "",
+ "unterrichtsform": "voll",
+ "lehrbuch": "",
+ "topics": [
+  {
+   "datum": "13.01.2027",
+   "tag": "Mi",
+   "dauer": "45",
+   "thema": "Die physiologischen Grundlagen der Farbempfindung",
+   "pruefung": true
+  },
+  {
+   "datum": "13.01.2027",
+   "tag": "Mi",
+   "dauer": "45",
+   "thema": "Der Einfluss benachbarter Farben auf die Farbwahrnehmung",
+   "pruefung": true
+  },
+  {
+   "datum": "20.01.2027",
+   "tag": "Mi",
+   "dauer": "45",
+   "thema": "Farben nach Farbton, Helligkeit und Sättigung unterscheiden",
+   "pruefung": true
+  },
+  {
+   "datum": "20.01.2027",
+   "tag": "Mi",
+   "dauer": "45",
+   "thema": "Farben passend zur gewünschten Wirkung auswählen",
+   "pruefung": true
+  },
+  {
+   "datum": "27.01.2027",
+   "tag": "Mi",
+   "dauer": "45",
+   "thema": "Farbkontraste erkennen und gezielt einsetzen",
+   "pruefung": true
+  },
+  {
+   "datum": "27.01.2027",
+   "tag": "Mi",
+   "dauer": "45",
+   "thema": "Mit Sonderfarben gestalten",
+   "pruefung": true
+  }
+ ],
+ "timetable": [
+  {
+   "beginn": "08:00",
+   "days": [
+    {
+     "klasse": "3TGG2",
+     "fach": "GMT",
+     "raum": "229"
+    },
+    {
+     "klasse": "3TGG1/2",
+     "fach": "GMT",
+     "raum": "429"
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    }
+   ]
+  },
+  {
+   "beginn": "08:45",
+   "days": [
+    {
+     "klasse": "3TGG2",
+     "fach": "GMT",
+     "raum": "229"
+    },
+    {
+     "klasse": "3TGG1/2",
+     "fach": "GMT",
+     "raum": "429"
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    }
+   ]
+  },
+  {
+   "beginn": "09:50",
+   "days": [
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "NFZ",
+     "raum": "204"
+    },
+    {
+     "klasse": "3TGG1/2",
+     "fach": "GMT",
+     "raum": "429"
+    },
+    {
+     "klasse": "1BFD1",
+     "fach": "BPK",
+     "raum": "103"
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "MET",
+     "raum": "118"
+    }
+   ]
+  },
+  {
+   "beginn": "10:35",
+   "days": [
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "NFZ",
+     "raum": "204"
+    },
+    {
+     "klasse": "3TGG1/2",
+     "fach": "GMT",
+     "raum": "429"
+    },
+    {
+     "klasse": "1BFD1",
+     "fach": "BPK",
+     "raum": "103"
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "MET",
+     "raum": "118"
+    }
+   ]
+  },
+  {
+   "beginn": "11:30",
+   "days": [
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "MET",
+     "raum": "118"
+    }
+   ]
+  },
+  {
+   "beginn": "12:15",
+   "days": [
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "MET",
+     "raum": "118"
+    }
+   ]
+  },
+  {
+   "beginn": "13:00",
+   "days": [
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "GRD",
+     "raum": "429"
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    }
+   ]
+  },
+  {
+   "beginn": "13:45",
+   "days": [
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "GRD",
+     "raum": "429"
+    },
+    {
+     "klasse": "3TGG1/2",
+     "fach": "GMT",
+     "raum": "429"
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    }
+   ]
+  },
+  {
+   "beginn": "14:45",
+   "days": [
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "GRD",
+     "raum": "429"
+    },
+    {
+     "klasse": "3TGG1/2",
+     "fach": "GMT",
+     "raum": "429"
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    }
+   ]
+  },
+  {
+   "beginn": "15:30",
+   "days": [
+    {
+     "klasse": "3BKGD1/1",
+     "fach": "GRD",
+     "raum": "429"
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    }
+   ]
+  },
+  {
+   "beginn": "16:20",
+   "days": [
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    }
+   ]
+  },
+  {
+   "beginn": "",
+   "days": [
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    },
+    {
+     "klasse": "",
+     "fach": "",
+     "raum": ""
+    }
+   ]
+  }
+ ]
+}

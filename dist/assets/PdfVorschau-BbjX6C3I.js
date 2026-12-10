@@ -1,1 +1,0 @@
-import{a6 as t,bL as r,ar as c}from"./index-CkoWjGWn.js";const s=["src","title"],a={__name:"PdfVorschau",props:{src:{type:String,required:!0},title:{type:String,required:!0}},setup(e){return(o,i)=>(r(),c("iframe",{src:e.src,title:`PDF: ${e.title}`,class:"pdf-viewer"},null,8,s))}},l=t(a,[["__scopeId","data-v-30c23814"]]);export{l as P};

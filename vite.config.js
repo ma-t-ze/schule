@@ -5,6 +5,7 @@ import localGradesPlugin from './dev/localGradesPlugin.js';
 import localLessonPlugin from './dev/localLessonPlugin.js';
 import localAssessmentPlugin from './dev/localAssessmentPlugin.js';
 import localStyleKitPlugin from './dev/localStyleKitPlugin.js';
+import localDraftPlugin from './dev/localDraftPlugin.js';
 import publicHtmlReloadPlugin from './dev/publicHtmlReloadPlugin.js';
 import { fileURLToPath } from 'node:url';
 import path from 'path'; // Import the 'path' module to work with file paths
@@ -16,6 +17,7 @@ export default defineConfig(({ command }) => ({
     localLessonPlugin(fileURLToPath(new URL('.', import.meta.url))),
     localAssessmentPlugin(fileURLToPath(new URL('.', import.meta.url))),
     localStyleKitPlugin(fileURLToPath(new URL('.', import.meta.url))),
+    localDraftPlugin(fileURLToPath(new URL('.', import.meta.url))),
     publicHtmlReloadPlugin(),
     vue(),
     vueDevtools()
@@ -27,7 +29,7 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     allowedHosts: 'all',
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/local-noten/**', '**/local-anwesenheit/**', '**/local-bewertungen/**'] },
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/local-noten/**', '**/local-anwesenheit/**', '**/local-bewertungen/**', '**/local-entwuerfe/**'] },
     proxy: {
       '/site-auth/': {
         target: 'https://visualizer.matthiasheckel.com',

@@ -31,8 +31,12 @@ try {
             if (!$row) respond(404, ['error' => 'Datei nicht gefunden.']);
             $isPdf = ($row['mime_type'] ?? 'application/pdf') === 'application/pdf';
             $filename = $row['filename'] ?: $row['title'] . '.pdf';
-            header('Content-Type: ' . ($isPdf ? 'application/pdf' : 'application/octet-stream'));
-            header('Content-Disposition: ' . ($isPdf ? 'inline' : 'attachment') . "; filename=\"download\"; filename*=UTF-8''" . rawurlencode($filename));
+            // Bilder werden zur Vorschau inline ausgeliefert; der Typ wird aus dem Inhalt bestimmt, nicht aus dem Dateinamen.
+            $sniffed = $isPdf ? 'application/pdf' : (new finfo(FILEINFO_MIME_TYPE))->buffer($row['pdf_data']);
+            $inline = in_array($sniffed, ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'], true);
+            header('Content-Type: ' . ($inline ? $sniffed : 'application/octet-stream'));
+            header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . "; filename=\"download\"; filename*=UTF-8''" . rawurlencode($filename));
+            if ($inline && !$isPdf) header("Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
             header('Content-Length: ' . strlen($row['pdf_data'])); echo $row['pdf_data']; exit;
         }
         $items = $db->query('SELECT id, title, section, filename, mime_type FROM school_admin_materials ORDER BY id')->fetchAll();

@@ -9,7 +9,9 @@ import { useRouter } from 'vue-router'
 const props = defineProps({ admin: { type: Boolean, default: false } })
 const selectedPdf = ref(null)
 const router = useRouter()
-function selectPage(item) { selectedPdf.value = { ...item, href: router.resolve(item.to).href, embeddedPage: true } }
+function selectPage(item) { showSolutions.value = false; selectedPdf.value = { ...item, href: router.resolve(item.to).href, embeddedPage: true } }
+const showSolutions = ref(false)
+const previewHref = item => item.solutionToggle && props.admin && showSolutions.value ? `${item.href}?erwartungshorizont=1` : item.href
 const materialsEndpoint = import.meta.env.DEV ? '/site-auth/course-materials.php' : '/course-materials.php'
 const uploadedMaterials = ref([])
 const uploadError = ref('')
@@ -96,7 +98,7 @@ const groups = [
     { number: 10, title: 'Semiotische Analyse', to: { name: '3tgg12-semiotische-analyse' } },
     { number: 14, title: 'Zeichen, Objekt und Interpretant', href: '/material/3tgg12/3TGG1_2_Zeichen_Objekt_Interpretant.pdf' },
     { number: 15, title: 'Ikon, Index und Symbol', href: '/material/3tgg12/3TGG1_2_Ikon_Index_Symbol.pdf' },
-    { number: 16, title: 'Plakatwettbewerb Zeichenanalyse', href: '/material/3tgg12/3TGG1_2_Plakatwettbewerb_Zeichenanalyse.pdf' }
+    props.admin ? { number: 16, title: 'Plakatwettbewerb Zeichenanalyse', to: { name: '3tgg12-plakatwettbewerb-zeichenanalyse' }, solutionToggle: true } : { number: 16, title: 'Plakatwettbewerb Zeichenanalyse', href: '/material/3tgg12/3TGG1_2_Plakatwettbewerb_Zeichenanalyse.pdf' }
   ] }
 ]
 </script>
@@ -106,7 +108,7 @@ const groups = [
     <div class="course-layout">
       <section class="content-column" aria-label="Inhaltsvorschau">
         <header class="course-header"><div><p class="eyebrow">GESTALTUNGS- UND MEDIENTECHNIK</p><h1>{{ props.admin ? '3TGG1/2 · Admin' : '3TGG1/2' }}</h1><p class="intro">Unterrichtsinhalte und Materialien</p></div><a v-if="!props.admin" class="qr-link" href="https://visualizer.matthiasheckel.com/3tgg12" aria-label="3TGG1/2-Übersicht öffnen"><img src="/3tgg12/qr-code.svg" width="96" height="96" alt="QR-Code zur 3TGG1/2-Übersicht" /></a></header>
-        <Panel v-if="selectedPdf" class="preview-panel" :header="`${selectedPdf.number ? `#${selectedPdf.number} ` : ''}${selectedPdf.title}`"><template #icons><a :href="selectedPdf.href" target="_blank" rel="noopener noreferrer" class="open-link" aria-label="Inhalt in neuem Tab öffnen">↗</a><button class="close-preview" type="button" aria-label="Vorschau schließen" @click="selectedPdf = null">×</button></template><iframe v-if="selectedPdf.teacher || selectedPdf.embeddedPage" :key="selectedPdf.href" class="teacher-preview" :src="selectedPdf.href" :title="`Vorschau: ${selectedPdf.title}`" /><PdfVorschau v-else :src="selectedPdf.href" :title="selectedPdf.title" /></Panel>
+        <Panel v-if="selectedPdf" class="preview-panel" :header="`${selectedPdf.number ? `#${selectedPdf.number} ` : ''}${selectedPdf.title}`"><template #icons><button v-if="props.admin && selectedPdf.solutionToggle" class="solution-toggle" type="button" :aria-pressed="showSolutions" @click="showSolutions = !showSolutions">{{ showSolutions ? 'Erwartungshorizont ausblenden' : 'Erwartungshorizont einblenden' }}</button><a :href="previewHref(selectedPdf)" target="_blank" rel="noopener noreferrer" class="open-link" aria-label="Inhalt in neuem Tab öffnen">↗</a><button class="close-preview" type="button" aria-label="Vorschau schließen" @click="selectedPdf = null">×</button></template><iframe v-if="selectedPdf.teacher || selectedPdf.embeddedPage" :key="previewHref(selectedPdf)" class="teacher-preview" :src="previewHref(selectedPdf)" :title="`Vorschau: ${selectedPdf.title}`" /><PdfVorschau v-else :src="selectedPdf.href" :title="selectedPdf.title" /></Panel>
         <Panel v-else header="Materialien" class="preview-panel"><p class="empty-preview">Wähle links ein Thema aus. PDF-Dokumente werden hier angezeigt.</p></Panel>
       </section>
       <aside id="course-topics" class="topics-column" aria-label="Unterrichtsthemen">
@@ -161,36 +163,38 @@ h1 { font-size: clamp(2.2rem, 5vw, 3.25rem); font-weight: 500; line-height: 1.1;
 .preview-panel :deep(.p-panel-title),.topics-panel :deep(.p-panel-title) { font: 500 17px 'Jost', sans-serif; }
 .preview-panel :deep(.p-panel-content),.topics-panel :deep(.p-panel-content) { padding: 0 16px 16px; }
 .teacher-preview { display: block; width: 100%; height: 80vh; min-height: 500px; border: 1px solid var(--school-border); }
+.solution-toggle { color: var(--school-primary); font: inherit; font-size: .9rem; border: 1px solid var(--school-primary); border-radius: 6px; background: transparent; cursor: pointer; padding: 4px 10px; margin-right: 4px; }
+.solution-toggle[aria-pressed="true"] { background: var(--school-primary); color: var(--school-surface); }
 .open-link,.close-preview { color: var(--school-primary); font: inherit; font-size: 1.2rem; border: 0; background: transparent; text-decoration: none; cursor: pointer; padding: 4px 8px; }
 .empty-preview { color: color-mix(in srgb, var(--school-text) 70%, var(--school-surface)); margin: 0; padding: 20px 0; }
 .bpe-title { font-size: 1rem; line-height: 1.4; font-weight: 600; margin: 16px 0 4px; }
 .topic-group { padding: 14px 0; border-bottom: 1px solid var(--school-border); }
 h3 { font-size: 1rem; line-height: 1.35; font-weight: 500; margin: 0; }
 .topic-group p { color: color-mix(in srgb, var(--school-text) 70%, var(--school-surface)); font-size: .88rem; line-height: 1.45; margin: 5px 0 10px; }
-.topic-links { display: flex; flex-direction: column; align-items: stretch; gap: 2px; line-height: 1.5; }
-.topic-links a,.topic-links button { display: block; padding: 6px 0; font-size: 16px; border: 0; background: none; text-align: left; font-family: inherit; color: var(--school-primary); text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
+.topic-links { display: flex; flex-direction: column; align-items: stretch; gap: 10px; line-height: 1.35; }
+.topic-links a,.topic-links button { display: block; padding: 4px 0; font-size: 16px; border: 0; background: none; text-align: left; font-family: inherit; color: var(--school-primary); text-decoration: none; overflow-wrap: anywhere; cursor: pointer; }
 .topic-links a:hover,.topic-links button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .topic-links button[aria-pressed="true"] { font-weight: 600; }
 .topic-links a:focus-visible,.topic-links button:focus-visible,.qr-link:focus-visible { outline: 2px solid var(--school-primary); outline-offset: 3px; }
-.uploaded-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.uploaded-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .uploaded-row .uploaded-title { flex: 1; min-width: 0; }
 .topic-links .delete-material { flex: none; padding: 4px 8px; color: var(--school-text); font-size: 20px; line-height: 1; }
 .topic-links .delete-material:hover { color: #b42318; }
 .delete-error { color: #b42318; }
-.upload-link { color: var(--school-primary); cursor: pointer; padding: 6px 0; font-size: 16px; }
+.upload-link { color: var(--school-primary); cursor: pointer; padding: 6px 0; margin-top: 4px; font-size: 16px; }
 .upload-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 .upload-link:focus-within { outline: 2px solid var(--school-primary); outline-offset: 3px; }
 .upload-link input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .upload-error { color: #a22c25; background: var(--school-surface); border: 1px solid var(--school-border); padding: 10px; margin: 0; font-size: .9rem; }
-.topic-inactive { display: block; padding: 6px 0; font-size: 16px; color: color-mix(in srgb, var(--school-text) 48%, var(--school-surface)); overflow-wrap: anywhere; }.topic-inactive small { font-size: .85em; }
+.topic-inactive { display: block; padding: 4px 0; font-size: 16px; color: color-mix(in srgb, var(--school-text) 48%, var(--school-surface)); overflow-wrap: anywhere; }.topic-inactive small { font-size: .85em; }
 @media(max-width: 760px) { .course-page { padding: 20px 16px; } .course-layout { display: flex; flex-direction: column; } .content-column,.topics-column { width: 100%; } .topics-column { order: -1; } .course-header { margin-top: 8px; } }
 </style>
 <style>
-.course-page .topic-links { display: flex; flex-direction: column; gap: 2px; line-height: 1.5; }
-.course-page .topic-links button { display: block; padding: 6px 0; font: inherit; color: var(--school-primary); border: 0; background: none; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.course-page .topic-links { display: flex; flex-direction: column; gap: 10px; line-height: 1.35; }
+.course-page .topic-links button { display: block; padding: 4px 0; font: inherit; color: var(--school-primary); border: 0; background: none; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .course-page .topic-links button:hover, .course-page .upload-link:hover { text-decoration: underline; }
 .course-page .topic-links button[aria-pressed="true"] { font-weight: 600; }
-.course-page .uploaded-row { display: flex; gap: 8px; }
+.course-page .uploaded-row { display: flex; align-items: center; gap: 8px; }
 .course-page .uploaded-title { flex: 1; min-width: 0; }
 .course-page .upload-link { color: var(--school-primary); cursor: pointer; padding: 6px 0; }
 .course-page .upload-link input { position: absolute; width: 1px; height: 1px; opacity: 0; }

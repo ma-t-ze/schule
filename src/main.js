@@ -74,6 +74,12 @@ const routes = [
     component: () => import('./components/views/TGG12/Dreiseitenansicht.vue'),
     meta: { requiresAuth: true }
   },
+  ...(import.meta.env.DEV ? [{
+    path: '/entwurf-vorschau',
+    name: 'entwurf-vorschau',
+    component: () => import('./components/views/MainApplication/EntwurfVorschau.vue'),
+    meta: { requiresAuth: true }
+  }] : []),
   {
     path: '/3tgg12_Admin',
     name: '3tgg12-admin',
@@ -195,6 +201,12 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
+    path: '/1bfd1/klassenarbeit-01',
+    name: 'bfd1-klassenarbeit-01',
+    component: () => import('./components/views/BFD1/Klassenarbeit01.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/1bfd1/umfang-klassenarbeit-01',
     name: 'umfang-klassenarbeit-01',
     component: () => import('./components/views/BFD1/UmfangKlassenarbeit01.vue'),
@@ -211,6 +223,12 @@ const routes = [
     name: 'designvorlage-a4-met',
     component: () => import('./components/views/Designvorlagen/DesignvorlageA4.vue'),
     props: { met: true },
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/designvorlagen/klassenarbeiten/1bfd1-bpk',
+    name: 'designvorlage-klassenarbeit-bpk',
+    component: () => import('./components/views/Designvorlagen/DesignvorlageKlassenarbeitBPK.vue'),
     meta: { requiresAuth: true }
   },
   {

@@ -6,6 +6,7 @@ import Popover from 'primevue/popover'
 import Toolbar from 'primevue/toolbar'
 import SelectButton from 'primevue/selectbutton'
 import Dialog from 'primevue/dialog'
+import DocxVorschau from './DocxVorschau.vue'
 import AdminPdfList from './AdminPdfList.vue'
 import { PhBell } from '@phosphor-icons/vue'
 import { classServiceUrls } from './classServiceUrls'
@@ -49,7 +50,7 @@ async function openDocument(event) {
   event.stopPropagation()
   const src = url.pathname + url.search + url.hash
   if (!openDocuments.value.some(document => document.src === src)) {
-    openDocuments.value.push({ src, title: link.textContent.trim().replace(/\s*↗$/, '') })
+    openDocuments.value.push({ src, title: link.textContent.trim().replace(/\s*↗$/, ''), docx: link.dataset.docx || '' })
   }
   await nextTick()
   document.getElementById(documentId(src))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -153,6 +154,12 @@ const classPanels = [
 ]
 const exams = ['3BKGD1/1 MET', '3BKGD1_1_GRD', '3TGG1/2', '3TGG2', '1BFD1 BPK']
 const serviceGroups = [{ key: 'teams', label: 'Teams' }, { key: 'figma', label: 'Figma' }]
+const adminLinks = [
+  { label: 'CHS', url: 'https://outlook.cloud.microsoft/mail/?realm=chs.karlsruhe.de&login_hint=mhe@chs.karlsruhe.de' },
+  { label: 'CES', url: 'https://webmail.ces.karlsruhe.de/de/gw/mailbox/default' },
+  { label: 'NEO CHS', url: 'https://neo.kultus-bw.de/neo/app/?04101746_BS' },
+  { label: 'NEO CES', url: 'https://neo.kultus-bw.de/neo/app/?04101758_BS' }
+]
 const metDatesOpen = ref(false)
 const metDates = 4
 const grdDatesOpen = ref(false)
@@ -197,7 +204,7 @@ onMounted(async () => {
 
 <template>
   <main class="school-home" aria-label="Schule – persönliche Startseite">
-    <Toolbar class="class-services" aria-label="Teams und Figma nach Klassen">
+    <Toolbar class="class-services" aria-label="Teams, Figma und Administration">
       <template #start>
         <nav v-for="group in serviceGroups" :key="group.key" class="service-group" :aria-label="`${group.label} – Klassenlinks`">
           <h2>{{ group.label }}</h2>
@@ -207,6 +214,12 @@ onMounted(async () => {
               <span v-else class="service-unavailable" title="Link noch nicht hinterlegt">{{ name }}</span>
             </template>
             <a v-if="group.key === 'figma'" :href="classServiceUrls.figma.export" target="_blank" rel="noopener noreferrer">Export</a>
+          </div>
+        </nav>
+        <nav class="service-group" aria-label="Administration">
+          <h2>Administration</h2>
+          <div class="service-links">
+            <a v-for="link in adminLinks" :key="link.label" :href="link.url" target="_blank" rel="noopener noreferrer">{{ link.label }}</a>
           </div>
         </nav>
       </template>
@@ -282,6 +295,8 @@ onMounted(async () => {
       <Panel header="Schulwiki" toggleable collapsed class="class-subpanel">
         <nav class="link-list" aria-label="Schulwiki">
           <RouterLink :to="{ name: 'schulwiki-krank-bei-klassenarbeiten' }">Krank bei Klassenarbeiten</RouterLink>
+          <a href="https://neo.kultus-bw.de/neo/app/?04101758_BS" target="_blank" rel="noopener noreferrer">NEO CES ↗</a>
+          <a href="https://neo.kultus-bw.de/neo/app/?04101746_BS" target="_blank" rel="noopener noreferrer">NEO CHS ↗</a>
         </nav>
         <AdminPdfList section="schulwiki" :items="adminMaterials" :endpoint="adminMaterialsUrl" :busy="adminMaterialsBusy" :error="adminMaterialsError" @upload="uploadAdminPdf" @delete="adminDeleteTarget = $event" />
       </Panel>
@@ -289,12 +304,13 @@ onMounted(async () => {
         <nav class="link-list" aria-label="Prüfungsunterlagen">
           <RouterLink :to="{ name: 'pruefung-schulrecht' }">Prüfung Schulrecht und Schulorganisation</RouterLink>
           <RouterLink :to="{ name: 'pruefung-paedagogik-psychologie' }">Prüfung Pädagogik und Pädagogische Psychologie</RouterLink>
-          <a href="/pruefungen/Beratungsbesuche_Ausbildungsgespraeche.pdf" target="_blank" rel="noopener noreferrer">Beratungsbesuche und verbindliche Ausbildungsgespräche (PDF) ↗</a>
-          <a href="/pruefungen/Terminplan_D25_Pruefungen.pdf" target="_blank" rel="noopener noreferrer">Terminplan D25 – Prüfungen (PDF) ↗</a>
-          <a href="/pruefungen/D25_Pruefungsbestandteile.pdf" target="_blank" rel="noopener noreferrer">D25 – Prüfungsbestandteile (PDF) ↗</a>
-          <a href="/pruefungen/Pruefungsplan_PAED_PAEDPSYCH_D25_mit_Raum.pdf" target="_blank" rel="noopener noreferrer">Prüfungsplan PÄD + PÄDPSYCH D25 mit Raum (PDF) ↗</a>
-          <a href="/pruefungen/Aerztliches_Zeugnis.pdf" target="_blank" rel="noopener noreferrer">Ärztliches Zeugnis (PDF) ↗</a>
-          <a href="/pruefungen/Klassen_UBs.jpg" target="_blank" rel="noopener noreferrer">Klassenauswahl für die unterrichtspraktischen Prüfungen (JPG) ↗</a>
+          <a href="/pruefungen/Beratungsbesuche_Ausbildungsgespraeche.pdf">Beratungsbesuche und verbindliche Ausbildungsgespräche (PDF) ↗</a>
+          <a href="/pruefungen/Terminplan_D25_Pruefungen.pdf">Terminplan D25 – Prüfungen (PDF) ↗</a>
+          <a href="/pruefungen/D25_Pruefungsbestandteile.pdf">D25 – Prüfungsbestandteile (PDF) ↗</a>
+          <a href="/pruefungen/Pruefungsplan_PAED_PAEDPSYCH_D25_mit_Raum.pdf">Prüfungsplan PÄD + PÄDPSYCH D25 mit Raum (PDF) ↗</a>
+          <a href="/pruefungen/Aerztliches_Zeugnis.pdf">Ärztliches Zeugnis (PDF) ↗</a>
+          <a href="/pruefungen/Klassen_UBs.jpg">Klassenauswahl für die unterrichtspraktischen Prüfungen (JPG) ↗</a>
+          <a v-if="isDev" href="/entwurf-vorschau" target="_blank" rel="noopener">Themenverteilungsplan PZR 1 · Entwurf (nur lokal) ↗</a>
         </nav>
         <AdminPdfList section="pruefungen" :items="adminMaterials" :endpoint="adminMaterialsUrl" :busy="adminMaterialsBusy" :error="adminMaterialsError" @upload="uploadAdminPdf" @delete="adminDeleteTarget = $event" />
       </Panel>
@@ -330,14 +346,15 @@ onMounted(async () => {
       </Panel>
       <Panel v-for="document in openDocuments" :id="documentId(document.src)" :key="document.src" class="document-panel" :header="document.title">
         <template #icons>
-          <Button as="a" :href="document.src" target="_blank" rel="noopener noreferrer" text rounded class="document-open-tab" :aria-label="`${document.title} in neuem Tab öffnen`" title="In neuem Tab öffnen">
+          <Button as="a" :href="document.src" :download="document.docx || undefined" :target="document.docx ? undefined : '_blank'" rel="noopener noreferrer" text rounded class="document-open-tab" :aria-label="`${document.title} in neuem Tab öffnen`" title="In neuem Tab öffnen">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M14 3h7v7M21 3l-10 10M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5" />
             </svg>
           </Button>
           <Button label="×" text rounded class="document-close" :aria-label="`${document.title} schließen`" @click="closeDocument(document.src)" />
         </template>
-        <iframe :src="document.src" :title="document.title" class="document-preview" />
+        <DocxVorschau v-if="document.docx" :src="document.src" :title="document.title" />
+        <iframe v-else :src="document.src" :title="document.title" class="document-preview" />
       </Panel>
     </div>
     <Panel class="exams-column" header="Klassenarbeiten" toggleable>
@@ -372,7 +389,7 @@ onMounted(async () => {
 <style scoped>
 .school-home { background: var(--school-background); box-sizing: border-box; min-height: 100vh; display: grid; align-content: start; grid-template-columns: minmax(185px, 0.78fr) minmax(0, 2.47fr) minmax(210px, 1fr); gap: 24px; width: 100%; margin: 0; padding: 40px 32px; color: var(--school-text); font-family: 'Jost', sans-serif; }
 .class-services { grid-column: 1 / -1; background: var(--school-surface); border: 1px solid var(--school-border); border-radius: var(--school-panel-radius); padding: 10px 16px; }
-.class-services :deep(.p-toolbar-start) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; width: 100%; min-width: 0; }
+.class-services :deep(.p-toolbar-start) { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: start; gap: 24px; width: 100%; min-width: 0; }
 .service-group { min-width: 0; }
 .service-group + .service-group { border-left: 1px solid var(--school-border); padding-left: 24px; }
 .service-group h2 { font-size: 17px; font-weight: 500; margin: 0 0 4px; }
@@ -404,8 +421,8 @@ onMounted(async () => {
 .sidebar :deep(.class-subpanel .p-panel-title) { font-size: 17px; }
 .sidebar :deep(.class-subpanel .p-panel-header) { padding: 7px 9px; }
 .sidebar :deep(.class-subpanel .p-panel-content) { padding: 0 9px 9px; }
-.sidebar .link-list { gap: 2px; }
-.sidebar .link-list a, .sidebar .link-list .class-unavailable { padding: 6px 0; font-size: 16px; }
+.sidebar .link-list { gap: 10px; }
+.sidebar .link-list a, .sidebar .link-list .class-unavailable { padding: 4px 0; font-size: 16px; line-height: 1.35; }
 
 .sidebar-link { display: block; padding: 12px; background: transparent; border: 0; border-radius: 0; color: inherit; font: 500 17px 'Jost', sans-serif; text-decoration: none; }
 .sidebar-link:hover { color: var(--school-primary); text-decoration: underline; text-underline-offset: 4px; }
@@ -435,7 +452,7 @@ onMounted(async () => {
 .sidebar :deep(.class-subpanel .p-panel-title) { font-size: 17px; }
 .sidebar :deep(.class-subpanel .p-panel-header) { padding: 7px 9px; }
 .sidebar :deep(.class-subpanel .p-panel-content) { padding: 0 9px 9px; }
-.sidebar .link-list a, .sidebar .link-list .class-unavailable { padding: 6px 0; font-size: 16px; }
+.sidebar .link-list a, .sidebar .link-list .class-unavailable { padding: 4px 0; font-size: 16px; line-height: 1.35; }
 .calendar-period { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 15px; }
 .calendar-title { font: 500 17px 'Jost', sans-serif; }
 .calendar-view-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -458,10 +475,10 @@ h1, h2 { font-size: 25px; font-weight: 500; margin: 0 0 24px; }
 .exams-column :deep(.p-button.p-button-text:not(.p-button-secondary):not(.p-button-danger):not(.marked-appointment):hover) { background: color-mix(in srgb, var(--school-primary) 10%, transparent); }
 .exam-dates { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; font-size: 15px; }
 .administration-panel :deep(.p-panel-content > .class-subpanel + .class-subpanel) { margin-top: 8px; }
-.administration-panel .admin-link { margin: 0; padding: 5px 0; min-height: 32px; box-sizing: border-box; }
-.administration-panel .admin-link + .admin-link { margin-top: 0; }
+.administration-panel .admin-link { margin: 0; padding: 4px 0; min-height: 32px; box-sizing: border-box; }
+.administration-panel .admin-link + .admin-link { margin-top: 10px; }
 .administration-panel .admin-link :deep(.p-button.p-button-rounded) { width: 28px; height: 28px; min-width: 28px; padding: 0; }
-.administration-panel .admin-link a, .administration-panel .admin-link span:not(.copy-status) { font-size: 16px; line-height: 1.5; }
+.administration-panel .admin-link a, .administration-panel .admin-link span:not(.copy-status) { font-size: 16px; line-height: 1.35; }
 .school-email { user-select: text; overflow-wrap: anywhere; min-width: 0; font-size: 17px; }
 .copy-status { font-size: 13px; color: #526257; }
 .admin-link { flex-wrap: wrap; display: flex; align-items: center; gap: 12px; }

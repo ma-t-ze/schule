@@ -2,6 +2,7 @@
 import { onMounted, onBeforeUnmount, ref } from 'vue'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
+import { useRoute } from 'vue-router'
 
 const posters = ['D', 'A', 'B', 'C'].map(letter => ({ letter, image: `/material/3tgg12/plakatwettbewerb/plakat-${letter.toLowerCase()}.png`, pdf: `/material/3tgg12/plakatwettbewerb/plakat-${letter.toLowerCase()}.pdf` }))
 const exampleSigns = {
@@ -14,7 +15,8 @@ const sampleSolutions = {
   B: { signs: { Ikon: 'Die Zeichnung ähnelt Pumuckl: rote Haare, gelbes Oberteil und grüne Hose machen die Figur erkennbar.', Index: 'Kein Index sichtbar.', Symbol: 'Pumuckl steht durch erlerntes Wissen über die Geschichte für Meister Eders Schreinerei und kann Kindheitserinnerungen und Verspieltheit hervorrufen.' }, intention: 'Pumuckl könnte an Meister Eder und seine Schreinerei erinnern und das Handwerk durch eine vertraute Kindheitsfigur sympathisch und zugänglich machen.', interpretation: 'Wer Pumuckl erkennt, denkt vielleicht an Kindheit und Schreinerei; andere vermuten eine Kinderveranstaltung oder erkennen den Bezug zum Handwerk ohne Vorwissen nicht.' },
   C: { signs: { Ikon: 'Das zusammengefügte Motiv ähnelt einem Holzquerschnitt mit Jahresringen und einem Fingerabdruck.', Index: 'Jahresringe entstehen beim Wachstum; ein Fingerabdruck ist eine Berührungsspur. Die Grafik bildet diese Spuren ab.', Symbol: 'Der Fingerabdruck kann für Einzigartigkeit und persönliche Handschrift stehen, das Holz für das Schreinerhandwerk.' }, intention: 'Jahresringe und Fingerabdruck verbinden Werkstoff und Mensch: Jedes Stück Holz und jede handwerkliche Arbeit kann einzigartig sein.', interpretation: 'Das Motiv kann Individualität und handgefertigte Möbel vermitteln.' }
 }
-const solutions = ref(false)
+const route = useRoute()
+const solutions = ref(route.query.erwartungshorizont === '1')
 const container = ref(null)
 const pages = ref([])
 const scale = ref(1)

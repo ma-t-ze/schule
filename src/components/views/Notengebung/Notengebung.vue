@@ -12,7 +12,7 @@ const classes = [
   { name: '3BKGD1_1_GRD', seatingId: '3bkgd1-1-grd' },
   { name: '3TGG1/2', seatingId: '3tgg1-2' },
   { name: '3TGG2', seatingId: '3tgg2' },
-  { name: '1BFD1 BPK', seatingId: null }
+  { name: '1BFD1 BPK', seatingId: '1bfd1-grb' }
 ]
 const selectedClass = ref(null)
 const activeTheory = ref('')
