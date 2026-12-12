@@ -24,10 +24,13 @@ import TheoryDialog from './components/TheoryDialog.vue'
 import LearningTheoriesPanel from './components/LearningTheoriesPanel.vue'
 import PhaseOverviewPanel from './components/PhaseOverviewPanel.vue'
 import ArbeitsauftragPanel from './components/ArbeitsauftragPanel.vue'
+import InteraktivPanel from './components/InteraktivPanel.vue'
 import DraftHistoryPanel from './components/DraftHistoryPanel.vue'
 import PlanProposalDialog from './components/PlanProposalDialog.vue'
 import ReviewPanel from './components/ReviewPanel.vue'
 import { importHierarchicalList } from './hierarchicalStoryMapping.js'
+import { embedPresentationUrl, workspaceUrl, loadPresentationLink, savePresentationLink, WORKSPACE_KEY } from './presentationLink.js'
+import { loadOwnPhases, saveOwnPhases, addPhase as addOverviewPhase, movePhase as moveOverviewPhase, removePhase as removeOverviewPhase, setMinutes as setOverviewMinutes, setShowTime as setOverviewShowTime, reorderByPosition, withoutPhaseTexts, cleanPhase } from './phaseOverviewList.js'
 import { readMaterialDocument } from './materialDocuments.js'
 import { planProposalPrompt, parsePlanProposal, planChanges, planLimits, planSchedule, describeSchedule } from './verlaufsplanProposal.js'
 import { TEMPLATE_TAB, loadPlanVersions, savePlanVersions, addPlanVersion, removePlanVersion, removeAllPlanVersions, versionLabel, versionsKey } from './planVersions.js'
@@ -378,9 +381,54 @@ async function submit(type) {
 const phaseChannel = new BroadcastChannel('school-phase-overview-v1')
 // Je Ansicht ein eigenes Fenster: Admin (bearbeiten) und Präsentation (nur anzeigen)
 const phaseOverviewWindows = {}
+// Eigene Phasenliste der Übersicht; null = noch keine, dann dienen die Phasen des Storymappings als Vorlage.
+const ownOverviewPhases = ref(null)
+watch(activeDraftId, draftId => { try { ownOverviewPhases.value = loadOwnPhases(localStorage, draftId) } catch { ownOverviewPhases.value = null } }, { immediate: true })
+const overviewPhases = computed(() => ownOverviewPhases.value ?? (storyBoard.value?.phaseOverview || []).map(cleanPhase))
+function saveOverviewPhases(list) {
+  ownOverviewPhases.value = list
+  try { saveOwnPhases(localStorage, activeDraftId.value, list) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
+}
+// Link der Präsentation (öffnet sich in der Phasenübersicht mit P); je Entwurf gespeichert
+const presentationLink = ref('')
+watch(activeDraftId, draftId => { try { presentationLink.value = loadPresentationLink(localStorage, draftId) } catch { presentationLink.value = '' } }, { immediate: true })
+// Link der Figma-Arbeitsfläche (öffnet sich in der Phasenübersicht mit D)
+const workspaceLink = ref('')
+watch(activeDraftId, draftId => { try { workspaceLink.value = loadPresentationLink(localStorage, draftId, WORKSPACE_KEY) } catch { workspaceLink.value = '' } }, { immediate: true })
+function changeWorkspaceLink(value) {
+  const link = String(value || '').trim()
+  if (link && !workspaceUrl(link)) return false
+  workspaceLink.value = link
+  try { savePresentationLink(localStorage, activeDraftId.value, link, WORKSPACE_KEY) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
+  return true
+}
+// Gibt false zurück, wenn der Link nicht verwendet werden kann
+function changePresentationLink(value) {
+  const link = String(value || '').trim()
+  if (link && !embedPresentationUrl(link)) return false
+  presentationLink.value = link
+  try { savePresentationLink(localStorage, activeDraftId.value, link) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
+  return true
+}
+function changeOverviewMinutes(index, value) {
+  const list = setOverviewMinutes(overviewPhases.value, index, value)
+  if (list) saveOverviewPhases(list)
+  return Boolean(list)
+}
+function changeOverviewOrder({ list, order }) {
+  saveOverviewPhases(list)
+  applyPhaseOrder(order)
+}
+function resetOverviewPhases() {
+  saveOverviewPhases(null)
+  try {
+    const texts = JSON.parse(localStorage.getItem('school-phase-overview-texts-v1') || '{}')
+    if (texts[activeDraftId.value]) texts[activeDraftId.value] = withoutPhaseTexts(texts[activeDraftId.value])
+    localStorage.setItem('school-phase-overview-texts-v1', JSON.stringify(texts))
+  } catch { /* Eigene Texte bleiben dann erhalten. */ }
+}
 function publishPhaseOverview() {
-  const phases = storyBoard.value?.phaseOverview || []
-  const payload = { type: 'state', draftId: activeDraftId.value, phases: phases.map(phase => ({ ...phase })) }
+  const payload = { type: 'state', draftId: activeDraftId.value, phases: overviewPhases.value.map(phase => ({ ...phase })), presentationUrl: embedPresentationUrl(presentationLink.value) || '', workspaceUrl: workspaceUrl(workspaceLink.value) || '' }
   localStorage.setItem('school-phase-overview-v1', JSON.stringify(payload))
   phaseChannel.postMessage(payload)
 }
@@ -388,12 +436,26 @@ phaseChannel.onmessage = event => {
   const data = event.data
   if (data?.type === 'request') { publishPhaseOverview(); return }
   // Abgelehnte Änderungen sofort zurücksetzen, damit die Übersicht nichts Ungespeichertes zeigt
-  if (data?.draftId !== activeDraftId.value || phasesLocked.value) { publishPhaseOverview(); return }
-  // Nur die Dauer wird übernommen; Text und Überschrift des Phasenscreens ändern das Storymapping nicht
-  if (data.type === 'minutes') storyBoard.value?.setPhaseMinutes(data.index, data.value)
+  if (data?.draftId !== activeDraftId.value) { publishPhaseOverview(); return }
+  // Die Dauer landet in der eigenen Phasenliste der Übersicht, nicht im Storymapping
+  if (data.type === 'minutes' && !changeOverviewMinutes(data.index, data.value)) publishPhaseOverview()
 }
 function openPresentationPage(page) {
   if (!window.open(`/unterricht-planen/praesentationsboard/${page}`, `unterricht-praesentationsboard-${page}`)) error.value = 'Das Fenster konnte nicht geöffnet werden. Bitte Pop-ups erlauben.'
+}
+// Eigene Texte und aktuelle Phase der Präsentationsansicht wandern mit (nach Position gespeichert).
+// order: alte Positionen in neuer Reihenfolge (nach Verschieben oder Löschen)
+function applyPhaseOrder(order) {
+  if (!order) return
+  try {
+    const texts = JSON.parse(localStorage.getItem('school-phase-overview-texts-v1') || '{}')
+    if (texts[activeDraftId.value]) {
+      texts[activeDraftId.value] = reorderByPosition(texts[activeDraftId.value], order)
+      localStorage.setItem('school-phase-overview-texts-v1', JSON.stringify(texts))
+    }
+    const current = JSON.parse(localStorage.getItem('school-phase-overview-current-v1') || 'null')
+    if (current?.draftId === activeDraftId.value && Number.isInteger(current.index)) localStorage.setItem('school-phase-overview-current-v1', JSON.stringify({ ...current, index: Math.max(0, order.indexOf(current.index)) }))
+  } catch { /* Eigene Texte bleiben dann an ihrer Position. */ }
 }
 function openPhaseOverview(view = 'admin') {
   publishPhaseOverview()
@@ -402,8 +464,8 @@ function openPhaseOverview(view = 'admin') {
   phaseOverviewWindows[view] = window.open(`/unterricht-planen/phasenuebersicht?ansicht=${view}`, `unterricht-phasenuebersicht-${view}`)
   if (!phaseOverviewWindows[view]) error.value = 'Das Fenster konnte nicht geöffnet werden. Bitte Pop-ups erlauben.'
 }
-watch(() => [storyBoard.value?.phaseOverview, activeDraftId.value, boardVersion.value], () => {
-  if (storyBoard.value) publishPhaseOverview()
+watch(() => [overviewPhases.value, presentationLink.value, workspaceLink.value, activeDraftId.value, boardVersion.value], () => {
+  publishPhaseOverview()
 }, { flush: 'post' })
 onBeforeUnmount(() => phaseChannel.close())
 function resizePlanFrame(event) {
@@ -505,7 +567,7 @@ function planApi() {
 // Nur die Phasendauer wird übernommen. Überschriften und Texte der Phasenübersicht sind schülergerecht formuliert
 // und gehören nicht in den Verlaufsplan; die Inhalte liest Codex direkt aus dem Storymapping.
 function planMinutes() {
-  return (storyBoard.value?.phaseOverview || []).slice(0, 5).map(phase => phase.minutes || null)
+  return overviewPhases.value.slice(0, 5).map(phase => phase.minutes || null)
 }
 // Nach einem Neuladen ist das iframe evtl. noch nicht bereit
 async function waitForPlanApi(timeoutMs = 8000) {
@@ -758,7 +820,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
             <p v-if="planNotice" class="help plan-notice" role="status">{{ planNotice }}</p>
             <iframe ref="planFrame" :key="`${activeDraftId}-${planVersions.active}-${boardVersion}`" :src="planSrc" :title="activePlanId ? 'Verlaufsplan, Entwurf' : 'Verlaufsplan, Vorlage'" scrolling="no" @load="resizePlanFrame" style="display: block; width: 100%; height: 0; margin-top: 12px; border: 1px solid #dce3dd"></iframe>
           </Panel>
-          <PhaseOverviewPanel :phases="storyBoard?.phaseOverview || []" :locked="phasesLocked" :set-minutes="(index, value) => storyBoard?.setPhaseMinutes(index, value)" @open="openPhaseOverview" />
+          <PhaseOverviewPanel :phases="overviewPhases" :custom="ownOverviewPhases !== null" :presentation-link="presentationLink" :set-presentation-link="changePresentationLink" :workspace-link="workspaceLink" :set-workspace-link="changeWorkspaceLink" :set-minutes="changeOverviewMinutes" :set-show-time="(index, value) => { const list = setOverviewShowTime(overviewPhases, index, value); if (list) saveOverviewPhases(list) }" :add-phase="() => saveOverviewPhases(addOverviewPhase(overviewPhases))" :move-phase="(from, to) => changeOverviewOrder(moveOverviewPhase(overviewPhases, from, to))" :remove-phase="index => changeOverviewOrder(removeOverviewPhase(overviewPhases, index))" @open="openPhaseOverview" @reset="resetOverviewPhases" />
           <Panel header="Präsentationsboard" toggleable style="margin-top: 24px">
             <div class="board-buttons">
               <Button label="Upload" outlined size="small" title="Seite für die Klasse: zwei SVG-Dateien hochladen, testen und zum Board schicken" @click="openPresentationPage('upload')" />
@@ -768,6 +830,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
             </div>
           </Panel>
           <ArbeitsauftragPanel :class-id="classIds[0] || ''" :lesson-title="draftTitle(visibleStoryMapping)" />
+          <InteraktivPanel />
           <DraftHistoryPanel :drafts="draftHistory" :active-id="activeDraftId" :busy="busy" :sync-label="syncLabel" :sync-error="syncState === 'error'" @open="openDraft" @delete="requestDeleteDraft" @resync="syncDrafts" />
           <Panel v-if="rawResponse" header="Antwort im Original" toggleable class="notes-panel"><label for="raw-response" class="sr-only">Vollständige Antwort bearbeiten</label><Textarea id="raw-response" v-model="rawResponse" rows="12" /></Panel>
           <Panel v-if="legacyDraft" header="Bisheriger vollständiger Entwurf" toggleable collapsed class="notes-panel"><p class="help">Dein Entwurf aus der vorherigen Ansicht bleibt hier erhalten.</p><label for="legacy-draft" class="sr-only">Bisherigen Entwurf bearbeiten</label><Textarea id="legacy-draft" v-model="legacyDraft" rows="12" /></Panel>

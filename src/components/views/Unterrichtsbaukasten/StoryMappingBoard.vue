@@ -268,8 +268,12 @@ function ownTasksForPhase(phaseIndex, source = map.value, kind = 'task') {
 }
 function ownTaskText(slot, kind = 'task') { const value = ownTasksForPhase(slot.phase, map.value, kind)[slot.task]; return value === undefined ? (kind === 'activity' ? 'Aktivität' : 'Task') : value }
 function saveOwnTaskValues(changes, kind = 'task') {
-  const rowLabel = kind === 'activity' ? 'Eigene Aktivitätskarten' : 'Eigene Taskkarten'
   const next = JSON.parse(JSON.stringify(map.value))
+  applyOwnTaskValues(next, changes, kind)
+  commit(next)
+}
+function applyOwnTaskValues(next, changes, kind = 'task') {
+  const rowLabel = kind === 'activity' ? 'Eigene Aktivitätskarten' : 'Eigene Taskkarten'
   let row = next.extraRows.find(item => item.label === rowLabel)
   if (!row) { row = { label: rowLabel, values: [] }; next.extraRows.push(row) }
   for (const [phaseIndex, values] of Object.entries(changes)) {
@@ -278,24 +282,64 @@ function saveOwnTaskValues(changes, kind = 'task') {
     if (entry) entry.text = JSON.stringify(values)
     else row.values.push({ phase: title, text: JSON.stringify(values) })
   }
+}
+// Subtasks einer Spalte im unteren Storymapping: bei Original-Tasks im Markdown, sonst als eigene zusätzliche Subtasks
+function lowerSubtaskTexts(slot) {
+  return slot.original ? (map.value.phases[slot.phase].tasks[slot.original.taskIndex]?.subtasks || []).slice() : extraSubtasks(slot).slice()
+}
+function writeLowerSubtasks(next, slot, items) {
+  if (slot.original) { next.phases[slot.phase].tasks[slot.original.taskIndex].subtasks = items; return }
+  const title = next.phases[slot.phase].title
+  let row = next.extraRows.find(item => item.label === 'Eigene zusätzliche Subtasks')
+  if (!row) { row = { label: 'Eigene zusätzliche Subtasks', values: [] }; next.extraRows.push(row) }
+  let entry = row.values.find(item => item.phase === title)
+  if (!entry) { entry = { phase: title, text: '{}' }; row.values.push(entry) }
+  let values; try { values = JSON.parse(entry.text) } catch { values = {} }
+  if (items.length) values[slot.task] = items; else delete values[slot.task]
+  entry.text = JSON.stringify(values)
+}
+function moveLowerSubtask(source, target, after = false) {
+  if (!source || !target || props.readonly) return
+  const slots = ownTaskSlots.value, from = slots[source.slot], to = slots[target.slot]
+  if (!from || !to) return
+  const fromItems = lowerSubtaskTexts(from)
+  const [moved] = fromItems.splice(source.sub, 1)
+  if (moved === undefined) return
+  const sameColumn = source.slot === target.slot
+  const toItems = sameColumn ? fromItems : lowerSubtaskTexts(to)
+  let at = target.sub == null ? toItems.length : target.sub + (after ? 1 : 0)
+  if (sameColumn && target.sub != null && source.sub < at) at -= 1
+  toItems.splice(at, 0, moved)
+  const next = JSON.parse(JSON.stringify(map.value))
+  writeLowerSubtasks(next, from, fromItems)
+  if (!sameColumn) writeLowerSubtasks(next, to, toItems)
   commit(next)
 }
 function setOwnTask(slot, value, kind = 'task') { const values = ownTasksForPhase(slot.phase, map.value, kind).slice(); values[slot.task] = value; saveOwnTaskValues({ [slot.phase]: values }, kind) }
 function openOwnTask(index, mode, kind = 'task') { const slot = ownTaskSlots.value[index]; Object.assign(ownTaskEditor, { open: true, mode, kind, index, target: index, text: kind === 'activity' && activityOrdinal(slot) < 5 && ownTaskText(slot, kind) === 'Aktivität' ? '' : (ownTaskText(slot, kind) || '') }) }
-function moveOwnTask(from, to, after = false, kind = 'task') {
-  if (from == null || props.readonly) return
+// Tasks wandern mit ihren Subtasks; swap = in eine leere Spalte legen
+function moveOwnTask(from, to, after = false, kind = 'task', swap = false) {
+  if (from == null || to == null || from === to || props.readonly) return
   const slots = ownTaskSlots.value
   if (!slots[from] || !slots[to]) return
-  const ordered = slots.map(slot => ownTaskText(slot, kind))
-  const [moved] = ordered.splice(from, 1)
-  const insertAt = to + (after ? 1 : 0) - (from < to + (after ? 1 : 0) ? 1 : 0)
-  ordered.splice(insertAt, 0, moved)
+  const order = slots.map((_, index) => index)
+  if (swap) { order[from] = to; order[to] = from }
+  else {
+    const [moved] = order.splice(from, 1)
+    const insertAt = to + (after ? 1 : 0) - (from < to + (after ? 1 : 0) ? 1 : 0)
+    order.splice(insertAt, 0, moved)
+  }
+  const texts = slots.map(slot => ownTaskText(slot, kind))
+  const subtasks = kind === 'task' ? slots.map(slot => lowerSubtaskTexts(slot)) : null
+  const next = JSON.parse(JSON.stringify(map.value))
   const changes = {}
   slots.forEach((slot, index) => {
     if (!changes[slot.phase]) changes[slot.phase] = ownTasksForPhase(slot.phase, map.value, kind).slice()
-    changes[slot.phase][slot.task] = ordered[index]
+    changes[slot.phase][slot.task] = texts[order[index]]
   })
-  saveOwnTaskValues(changes, kind)
+  applyOwnTaskValues(next, changes, kind)
+  if (subtasks) slots.forEach((slot, index) => { if (order[index] !== index) writeLowerSubtasks(next, slot, subtasks[order[index]]) })
+  commit(next)
 }
 function saveOwnTask() {
   if (ownTaskEditor.mode === 'move') moveOwnTask(ownTaskEditor.index, Number(ownTaskEditor.target), false, ownTaskEditor.kind)
@@ -354,17 +398,27 @@ function saveEditor() {
 function remove(address) { if (!props.readonly) commit(deleteStoryCard(map.value, address)) }
 const dragging = ref(null)
 const dropPreview = ref(null)
-function sameAddress(a, b) { return a && b && a.kind === b.kind && a.phase === b.phase && a.task === b.task && a.subtask === b.subtask && a.index === b.index }
+function sameAddress(a, b) { return a && b && a.kind === b.kind && a.phase === b.phase && a.task === b.task && a.subtask === b.subtask && a.index === b.index && a.slot === b.slot && a.sub === b.sub }
+const dropTargets = { 'own-task': ['own-task', 'own-task-empty'], 'lower-subtask': ['lower-subtask', 'lower-subtask-end'] }
+function accepts(source, target) { return source && (dropTargets[source.kind] || [source.kind]).includes(target.kind) && !sameAddress(source, target) }
 function previewDrag(event, target) {
   const source = dragging.value
-  if (!source || source.kind !== target.kind || sameAddress(source, target)) { dropPreview.value = null; event.dataTransfer.dropEffect = 'none'; return }
+  if (!accepts(source, target)) { dropPreview.value = null; event.dataTransfer.dropEffect = 'none'; return }
   const rect = event.currentTarget.getBoundingClientRect()
-  const after = target.kind === 'subtask' ? event.clientY > rect.top + rect.height / 2 : event.clientX > rect.left + rect.width / 2
+  const after = ['subtask', 'lower-subtask'].includes(target.kind) ? event.clientY > rect.top + rect.height / 2 : event.clientX > rect.left + rect.width / 2
   dropPreview.value = { ...target, after }
   event.dataTransfer.dropEffect = 'move'
 }
 function previewPosition(target) { return sameAddress(dropPreview.value, target) ? (dropPreview.value.after ? 'after' : 'before') : null }
 function endDrag() { dragging.value = null; dropPreview.value = null; ownTaskDrag.value = null }
+function dragAllowed(target) { return accepts(dragging.value, target) }
+function dropLower(target) {
+  const source = dragging.value, preview = dropPreview.value
+  endDrag()
+  if (!source || !preview || !sameAddress(preview, target) || source.source !== props.text) return
+  if (source.kind === 'own-task') moveOwnTask(source.index, target.index, preview.after, 'task', target.kind === 'own-task-empty')
+  else if (source.kind === 'lower-subtask') moveLowerSubtask(source, target, preview.after)
+}
 
 function startDrag(event, address) {
   if (props.readonly) return
@@ -443,17 +497,17 @@ function dropCard(target) {
           <button v-else-if="isActivityStart(slot) && !readonly" type="button" class="empty-own-activity" :style="{ gridColumn: `${slot.column} / span ${activityGroup(slot).length}`, gridRow: 2 }" @click="openOwnTask(index, 'edit', 'activity')">+ Aktivität hinzufügen</button>
         </template>
         <template v-for="(slot, index) in ownTaskSlots" :key="`task-below-${slot.column}`">
-          <StoryCard v-if="ownTaskText(slot) !== null" kind="task" compact :number="lowerTaskNumber(slot)" :text="ownTaskText(slot)" :label="`Eigener Task ${index + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: 3 }" @edit="openOwnTask(index, 'edit')" @move="openOwnTask(index, 'move')" @delete="setOwnTask(slot, null)"  :drop-position="previewPosition({ kind: 'own-task', index })" :dragging="sameAddress(dragging, { kind: 'own-task', index })" @drag-start="startDrag($event, { kind: 'own-task', index })" @drag-over="previewDrag($event, { kind: 'own-task', index })" @drag-end="endDrag" @drop="moveOwnTask(dragging?.index, index, dropPreview?.after); endDrag()" />
-          <button v-else-if="!readonly" type="button" class="empty-own-task" :style="{ gridColumn: slot.column, gridRow: 3 }" @click="openOwnTask(index, 'edit')">+ Task hinzufügen</button>
+          <StoryCard v-if="ownTaskText(slot) !== null" kind="task" compact :number="lowerTaskNumber(slot)" :text="ownTaskText(slot)" :label="`Eigener Task ${index + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: 3 }" @edit="openOwnTask(index, 'edit')" @move="openOwnTask(index, 'move')" @delete="setOwnTask(slot, null)"  :drop-position="previewPosition({ kind: 'own-task', index })" :dragging="sameAddress(dragging, { kind: 'own-task', index })" @drag-start="startDrag($event, { kind: 'own-task', index })" @drag-over="previewDrag($event, { kind: 'own-task', index })" @drag-end="endDrag" @drop="dropLower({ kind: 'own-task', index })" />
+          <button v-else-if="!readonly" type="button" class="empty-own-task" :class="{ 'drop-target': previewPosition({ kind: 'own-task-empty', index }) }" :style="{ gridColumn: slot.column, gridRow: 3 }" @click="openOwnTask(index, 'edit')" @dragover.prevent="previewDrag($event, { kind: 'own-task-empty', index })" @drop.prevent="dropLower({ kind: 'own-task-empty', index })">+ Task hinzufügen</button>
         </template>
         <template v-for="(slot, index) in ownTaskSlots" :key="`lower-subtasks-${slot.column}`">
           <template v-if="slot.original">
-            <StoryCard v-for="subtask in slot.original.subtasks" :key="subtask.number" kind="subtask" :text="subtask.text" :number="`${lowerTaskNumber(slot)}.${subtask.subtaskIndex + 1}`" :label="`Subtask ${lowerTaskNumber(slot)}.${subtask.subtaskIndex + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: subtask.row - 1 }" @edit="openEditor('edit', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @move="openEditor('move', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @delete="remove({ kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @drag-start="startDrag($event, { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" :drop-position="previewPosition({ kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" :dragging="sameAddress(dragging, { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @drag-over="previewDrag($event, { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @drag-end="endDrag" @drop="dropCard({ kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" />
-            <button v-if="!readonly" type="button" class="add-subtask" :style="{ gridColumn: slot.column, gridRow: slot.original.subtasks.length + 4 }" @click="openEditor('add', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex })">+ Subtask hinzufügen</button>
+            <StoryCard v-for="subtask in slot.original.subtasks" :key="subtask.number" kind="subtask" :text="subtask.text" :number="`${lowerTaskNumber(slot)}.${subtask.subtaskIndex + 1}`" :label="`Subtask ${lowerTaskNumber(slot)}.${subtask.subtaskIndex + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: subtask.row - 1 }" @edit="openEditor('edit', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @move="openEditor('move', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @delete="remove({ kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex, subtask: subtask.subtaskIndex })" @drag-start="startDrag($event, { kind: 'lower-subtask', slot: index, sub: subtask.subtaskIndex })" :drop-position="previewPosition({ kind: 'lower-subtask', slot: index, sub: subtask.subtaskIndex })" :dragging="sameAddress(dragging, { kind: 'lower-subtask', slot: index, sub: subtask.subtaskIndex })" @drag-over="previewDrag($event, { kind: 'lower-subtask', slot: index, sub: subtask.subtaskIndex })" @drag-end="endDrag" @drop="dropLower({ kind: 'lower-subtask', slot: index, sub: subtask.subtaskIndex })" />
+            <button v-if="!readonly" type="button" class="add-subtask" :class="{ 'drop-target': previewPosition({ kind: 'lower-subtask-end', slot: index }) }" @dragover.prevent="previewDrag($event, { kind: 'lower-subtask-end', slot: index })" @drop.prevent="dropLower({ kind: 'lower-subtask-end', slot: index })" :style="{ gridColumn: slot.column, gridRow: slot.original.subtasks.length + 4 }" @click="openEditor('add', { kind: 'subtask', phase: slot.phase, task: slot.original.taskIndex })">+ Subtask hinzufügen</button>
           </template>
           <template v-else>
-            <StoryCard v-for="(text, subindex) in extraSubtasks(slot)" :key="subindex" kind="subtask" :text="text" :number="`${lowerTaskNumber(slot)}.${subindex + 1}`" :label="`Subtask ${lowerTaskNumber(slot)}.${subindex + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: subindex + 4 }" @edit="openExtraSubtask(slot, subindex)" @delete="removeExtraSubtask(slot, subindex)" />
-            <button v-if="!readonly" type="button" class="add-subtask" :style="{ gridColumn: slot.column, gridRow: extraSubtasks(slot).length + 4 }" @click="openExtraSubtask(slot)">+ Subtask hinzufügen</button>
+            <StoryCard v-for="(text, subindex) in extraSubtasks(slot)" :key="subindex" kind="subtask" :text="text" :number="`${lowerTaskNumber(slot)}.${subindex + 1}`" :label="`Subtask ${lowerTaskNumber(slot)}.${subindex + 1}`" :readonly="readonly" :style="{ gridColumn: slot.column, gridRow: subindex + 4 }" @edit="openExtraSubtask(slot, subindex)" @delete="removeExtraSubtask(slot, subindex)" @drag-start="startDrag($event, { kind: 'lower-subtask', slot: index, sub: subindex })" :drop-position="previewPosition({ kind: 'lower-subtask', slot: index, sub: subindex })" :dragging="sameAddress(dragging, { kind: 'lower-subtask', slot: index, sub: subindex })" @drag-over="previewDrag($event, { kind: 'lower-subtask', slot: index, sub: subindex })" @drag-end="endDrag" @drop="dropLower({ kind: 'lower-subtask', slot: index, sub: subindex })" />
+            <button v-if="!readonly" type="button" class="add-subtask" :class="{ 'drop-target': previewPosition({ kind: 'lower-subtask-end', slot: index }) }" @dragover.prevent="previewDrag($event, { kind: 'lower-subtask-end', slot: index })" @drop.prevent="dropLower({ kind: 'lower-subtask-end', slot: index })" :style="{ gridColumn: slot.column, gridRow: extraSubtasks(slot).length + 4 }" @click="openExtraSubtask(slot)">+ Subtask hinzufügen</button>
           </template>
           <button v-if="!readonly && !slot.original" type="button" class="delete-task-column" :style="{ gridColumn: slot.column, gridRow: 3 }" :aria-label="`Zusätzliche Task-Spalte ${index + 1} löschen`" title="Spalte löschen" @click="columnToDelete = slot">×</button>
           <button v-if="!readonly" type="button" class="add-task-column" :style="{ gridColumn: slot.column, gridRow: 3 }" :aria-label="`Weitere Task-Spalte im Aktivitätsbereich ${slot.phase + 1} hinzufügen`" @click="addOwnColumn(slot)">+</button>
@@ -549,6 +603,7 @@ function dropCard(target) {
 .empty-task { padding: 18px; border: 1px dashed #aab9a2; border-radius: 6px; display: grid; place-items: center; }
 .add-subtask { align-self: start; width: 100%; min-height: 48px; padding: 12px 14px; border: 1px dashed #b3a654; border-radius: 6px; background: #fff4b4; color: #4f4821; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .add-subtask:hover { background: #f9e994; }
+.add-subtask.drop-target, .empty-own-task.drop-target { outline: 3px solid #176f98; outline-offset: 2px; }
 .add-subtask:focus-visible { outline: 3px solid #347449; outline-offset: 2px; }
 .board-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
 .editor-form { display: grid; gap: 12px; }

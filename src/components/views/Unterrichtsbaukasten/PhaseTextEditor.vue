@@ -223,6 +223,8 @@ defineExpose({ focus: () => nextTick(() => editor.value?.focus()) })
       >
         <PhListBullets :size="20" weight="bold" />
       </button>
+      <!-- Weitere Werkzeuge, z. B. Schriftgröße -->
+      <slot name="toolbar" />
     </div>
     <div class="field">
       <div

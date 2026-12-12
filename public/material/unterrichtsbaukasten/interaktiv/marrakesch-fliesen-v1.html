@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marrakesch Fliesen · Intro-Animation</title>
+<style>
+  :root {
+    --cream: #f4ecdd; --grout: #e6d8bf; --cobalt: #1d4e89; --emerald: #1f7a5c;
+    --terracotta: #c2512b; --ochre: #d9a43c; --ink: #17222f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--cream); overflow: hidden; font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  svg.stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage g, .stage use { transform-box: fill-box; transform-origin: center; }
+  #heroZoom { transform-box: view-box; transform-origin: 800px 450px; }
+
+  .veil { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgb(23 34 47 / .12), rgb(23 34 47 / .55)); }
+
+  .caption { opacity: 0; position: fixed; left: 50%; bottom: 9vh; transform: translateX(-50%); margin: 0; padding: 8px 18px; border-radius: 999px; background: rgb(255 255 255 / .82); font-size: clamp(14px, 1.6vw, 18px); letter-spacing: .04em; white-space: nowrap; box-shadow: 0 6px 24px rgb(23 34 47 / .12); }
+  .caption b { color: var(--cobalt); font-weight: 600; }
+
+  .wordmark { position: fixed; left: 0; right: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; padding: clamp(22px, 4vh, 40px) 24px; background: rgb(23 34 47 / .86); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-block: 2px solid var(--ochre); color: var(--cream); text-align: center; overflow: hidden; }
+  .wordmark h1 { margin: 0; font-family: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; font-weight: 500; font-style: italic; font-size: clamp(44px, 9vw, 128px); line-height: 1; letter-spacing: .01em; }
+  .wordmark h1 span { display: inline-block; white-space: pre; }
+  .wordmark .sub { margin: .35em 0 0; font-size: clamp(15px, 2.2vw, 28px); font-weight: 600; letter-spacing: .62em; text-indent: .62em; text-transform: uppercase; color: var(--ochre); }
+  .wordmark .tagline { margin: 1.1em 0 0; font-size: clamp(13px, 1.4vw, 17px); letter-spacing: .08em; color: rgb(244 236 221 / .78); }
+  .star { display: inline-block; width: .7em; height: .7em; margin: 0 .6em; vertical-align: -.05em; background: var(--ochre); clip-path: polygon(50% 0, 61% 26%, 85% 15%, 74% 39%, 100% 50%, 74% 61%, 85% 85%, 61% 74%, 50% 100%, 39% 74%, 15% 85%, 26% 61%, 0 50%, 26% 39%, 15% 15%, 39% 26%); }
+
+  .controls { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 8px; }
+  .controls button { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgb(23 34 47 / .2); background: rgb(255 255 255 / .9); color: var(--ink); cursor: pointer; }
+  .controls button:hover { background: #fff; }
+  .controls button:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<!-- Story: Ein Start-up vertreibt marokkanische Zellige-Fliesen in Europa.
+     Die Animation läuft beim Öffnen der Homepage:
+     1) Eine Fliese entsteht aus Grundformen (Quadrat → gedrehtes Quadrat → Achtstern …)
+     2) Die Fliese reiht sich ins Raster, das Muster wächst von der Mitte nach außen
+     3) Der Schriftzug fährt ein. -->
+<svg class="stage" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <clipPath id="tileClip" clipPathUnits="userSpaceOnUse"><rect width="100" height="100" /></clipPath>
+    <!-- Eine Fliese, 100 × 100 Einheiten. Ecksterne und Randrauten sind angeschnitten
+         und ergänzen sich mit den Nachbarfliesen zu ganzen Formen. -->
+    <g id="tile">
+      <rect class="p-base" width="100" height="100" fill="#f4ecdd" />
+      <g clip-path="url(#tileClip)" stroke="#f4ecdd" stroke-width="2.5">
+        <g class="p-corners" fill="#1f7a5c">
+          <g><rect x="-15" y="-15" width="30" height="30" /><rect x="-15" y="-15" width="30" height="30" transform="rotate(45 0 0)" /></g>
+          <g><rect x="85" y="-15" width="30" height="30" /><rect x="85" y="-15" width="30" height="30" transform="rotate(45 100 0)" /></g>
+          <g><rect x="-15" y="85" width="30" height="30" /><rect x="-15" y="85" width="30" height="30" transform="rotate(45 0 100)" /></g>
+          <g><rect x="85" y="85" width="30" height="30" /><rect x="85" y="85" width="30" height="30" transform="rotate(45 100 100)" /></g>
+        </g>
+        <g class="p-diamonds" fill="#d9a43c">
+          <rect x="43" y="-7" width="14" height="14" transform="rotate(45 50 0)" />
+          <rect x="93" y="43" width="14" height="14" transform="rotate(45 100 50)" />
+          <rect x="43" y="93" width="14" height="14" transform="rotate(45 50 100)" />
+          <rect x="-7" y="43" width="14" height="14" transform="rotate(45 0 50)" />
+        </g>
+      </g>
+      <g stroke="#f4ecdd" stroke-width="2.5">
+        <g class="p-square"><rect x="24" y="24" width="52" height="52" fill="#1d4e89" /></g>
+        <g class="p-turn"><rect x="24" y="24" width="52" height="52" fill="#1d4e89" transform="rotate(45 50 50)" /></g>
+        <g class="p-center">
+          <circle cx="50" cy="50" r="15" fill="#c2512b" />
+          <rect x="44" y="44" width="12" height="12" fill="#f4ecdd" stroke="none" />
+          <rect x="44" y="44" width="12" height="12" fill="#f4ecdd" stroke="none" transform="rotate(45 50 50)" />
+        </g>
+      </g>
+      <rect class="p-grout" width="100" height="100" fill="none" stroke="#e6d8bf" stroke-width="1.5" />
+    </g>
+  </defs>
+  <g id="grid"></g>
+  <g id="heroZoom"><g id="hero" transform="translate(750 400)"></g></g>
+</svg>
+
+<div class="veil" id="veil"></div>
+<div id="captions" aria-hidden="true"></div>
+
+<header class="wordmark" id="wordmark">
+  <h1 id="title" aria-label="Marrakesch"></h1>
+  <p class="sub" id="sub">Fliesen</p>
+  <p class="tagline" id="tagline">Handgefertigte Zellige aus Marokko<span class="star" aria-hidden="true"></span>geliefert nach ganz Europa</p>
+</header>
+
+<div class="controls">
+  <button type="button" id="skip">Überspringen</button>
+  <button type="button" id="replay">↻ Nochmal abspielen</button>
+</div>
+
+<script>
+// Ablauf in Sekunden
+const T = { base: .4, square: 1.0, turn: 1.7, center: 2.5, corners: 3.1, diamonds: 3.6, zoom: 4.4, grid: 4.8, veil: 7.2, word: 7.5 }
+const ease = 'cubic-bezier(.2,.8,.2,1)'
+const svgNS = 'http://www.w3.org/2000/svg'
+const tile = document.getElementById('tile')
+const hero = document.getElementById('hero')
+const grid = document.getElementById('grid')
+
+// Hero-Fliese: echte Kopie der Formen, damit jede Form einzeln animiert werden kann
+hero.append(...[...tile.children].map(node => node.cloneNode(true)))
+const part = name => hero.querySelector(`.p-${name}`)
+
+// Raster: Fliesen rund um die Hero-Fliese, Abstand zur Mitte bestimmt die Reihenfolge
+const tiles = []
+for (let row = -5; row <= 5; row++) for (let col = -8; col <= 8; col++) {
+  if (!row && !col) continue
+  const use = document.createElementNS(svgNS, 'use')
+  use.setAttribute('href', '#tile')
+  use.setAttribute('x', 750 + col * 100)
+  use.setAttribute('y', 400 + row * 100)
+  grid.append(use)
+  tiles.push({ use, distance: Math.hypot(col, row * 1.15) })
+}
+
+// Schriftzug in Buchstaben zerlegen
+const title = document.getElementById('title')
+title.innerHTML = [...'Marrakesch'].map(letter => `<span aria-hidden="true">${letter}</span>`).join('')
+
+const captions = [
+  [T.base, '<b>Quadrat</b> – die Grundform'],
+  [T.turn, 'Quadrat <b>+ um 45° gedreht</b>'],
+  [T.center, '= <b>Achtstern</b>, die Mitte jeder Zellige'],
+  [T.corners, 'Ecksterne und Rauten <b>ergänzen sich</b> mit den Nachbarn'],
+  [T.zoom, 'Fliese an Fliese – <b>das Muster wächst</b>']
+]
+
+const captionBox = document.getElementById('captions')
+const captionEls = captions.map(([, text]) => { const el = document.createElement('p'); el.className = 'caption'; el.innerHTML = text; captionBox.append(el); return el })
+function animate(element, keyframes, delay, duration = .7, easing = ease) {
+  return element.animate(keyframes, { delay: delay * 1000, duration: duration * 1000, easing, fill: 'both' })
+}
+function play() {
+  document.getAnimations().forEach(animation => animation.cancel())
+
+  // 1) Eine Fliese entsteht aus einfachen Formen
+  animate(document.getElementById('heroZoom'), [{ transform: 'scale(3.6)' }, { transform: 'scale(1)' }], T.zoom, 1.4, 'cubic-bezier(.65,0,.25,1)')
+  animate(part('base'), [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], T.base)
+  animate(part('grout'), [{ opacity: 0 }, { opacity: 1 }], T.base + .3)
+  animate(part('square'), [{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1)' }], T.square, .6)
+  animate(part('turn'), [{ opacity: 0, transform: 'rotate(-45deg)' }, { opacity: 1, transform: 'rotate(-45deg)', offset: .15 }, { opacity: 1, transform: 'rotate(0deg)' }], T.turn, .9)
+  animate(part('center'), [{ opacity: 0, transform: 'scale(0) rotate(-90deg)' }, { opacity: 1, transform: 'scale(1) rotate(0deg)' }], T.center, .7)
+  hero.querySelectorAll('.p-corners > g').forEach((star, index) =>
+    animate(star, [{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1)' }], T.corners + index * .08, .5))
+  hero.querySelectorAll('.p-diamonds > rect').forEach((diamond, index) =>
+    animate(diamond, [{ opacity: 0 }, { opacity: 1 }], T.diamonds + index * .08, .4))
+
+  // 2) Raster wächst von der Mitte nach außen
+  tiles.forEach(({ use, distance }) =>
+    animate(use, [{ opacity: 0, transform: 'scale(.5) rotate(-6deg)' }, { opacity: 1, transform: 'scale(1) rotate(0deg)' }], T.grid + distance * .2, .6))
+
+  // 3) Schriftzug fährt ein
+  animate(document.getElementById('veil'), [{ opacity: 0 }, { opacity: 1 }], T.veil, 1)
+  animate(document.getElementById('wordmark'), [{ clipPath: 'inset(50% 0 50% 0)' }, { clipPath: 'inset(0 0 0 0)' }], T.word, .6, 'cubic-bezier(.65,0,.25,1)')
+  title.querySelectorAll('span').forEach((letter, index) =>
+    animate(letter, [{ opacity: 0, transform: 'translateX(-60vw)' }, { opacity: 1, transform: 'translateX(0)' }], T.word + .3 + index * .06, 1, 'cubic-bezier(.16,1,.3,1)'))
+  animate(document.getElementById('sub'), [{ opacity: 0, letterSpacing: '1.6em', transform: 'translateX(40vw)' }, { opacity: 1, letterSpacing: '.62em', transform: 'translateX(0)' }], T.word + .7, 1.1, 'cubic-bezier(.16,1,.3,1)')
+  animate(document.getElementById('tagline'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }], T.word + 1.6, .8)
+
+  // Bildunterschriften: jede steht bis zum nächsten Schritt
+  captions.forEach(([time], index) => {
+    const until = index + 1 < captions.length ? captions[index + 1][0] : T.veil
+    animate(captionEls[index], [{ opacity: 0, transform: 'translate(-50%, 8px)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: .12 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: .88 }, { opacity: 0, transform: 'translate(-50%, 0)' }], time, until - time + .3, 'linear')
+  })
+}
+function skip() {
+  document.getAnimations().forEach(animation => animation.finish())
+}
+document.getElementById('replay').addEventListener('click', play)
+document.getElementById('skip').addEventListener('click', skip)
+// Bewegung reduziert: direkt das fertige Bild zeigen
+// ?t=5 hält die Animation bei 5 Sekunden an (Standbild für Besprechung im Unterricht)
+const still = Number(new URLSearchParams(location.search).get('t'))
+if (still > 0) { play(); document.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = still * 1000 }) }
+else if (matchMedia('(prefers-reduced-motion: reduce)').matches) { play(); skip() } else play()
+</script>
+</body>
+</html>

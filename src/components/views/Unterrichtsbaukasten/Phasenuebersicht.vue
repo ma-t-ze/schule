@@ -1,8 +1,9 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { PhCheck, PhClock, PhArrowsIn, PhDeviceMobile, PhEye, PhPresentation, PhEyeSlash, PhPause, PhPlay } from '@phosphor-icons/vue'
+import { PhCheck, PhFigmaLogo, PhClock, PhArrowsIn, PhDeviceMobile, PhEye, PhPresentation, PhEyeSlash, PhPause, PhPlay } from '@phosphor-icons/vue'
 import { useRoute } from 'vue-router'
 import PhaseTextEditor from './PhaseTextEditor.vue'
+import { isFigmaEmbed } from './presentationLink.js'
 
 // Zwei Ansichten: Admin (Texte und Dauer bearbeitbar) und Präsentation (nur anzeigen und Timer bedienen)
 const route = useRoute()
@@ -63,9 +64,19 @@ function togglePhones() {
 }
 
 // Figma-Präsentation: bildschirmfüllend; nach dem ersten Öffnen bleibt der iframe geladen, damit Minimieren die Folienposition behält.
-const PRESENTATION_URL = 'https://embed.figma.com/proto/NYB9Ik4q7y072VLaMjUBZ9/05_3TGG1_GMT_Gestaltgesetze?node-id=6241-437&scaling=contain&footer=false&hotspot-hints=false&device-frame=false&viewport-controls=false&embed-host=share'
+// Ohne eigenen Link aus dem Unterrichtsbaukasten bleibt die bisherige Präsentation.
+const DEFAULT_PRESENTATION_URL = 'https://embed.figma.com/proto/NYB9Ik4q7y072VLaMjUBZ9/05_3TGG1_GMT_Gestaltgesetze?node-id=6241-437&scaling=contain&footer=false&hotspot-hints=false&device-frame=false&viewport-controls=false&embed-host=share'
 // Zwei Ansichten mit demselben iframe: 'full' (ganzes Fenster) oder 'stage' (im großen Phasenfeld).
 // Es wird nur die Position geändert, nicht der iframe verschoben, damit Figma nicht neu lädt.
+const presentationUrl = computed(() => state.value.presentationUrl || DEFAULT_PRESENTATION_URL)
+// Figma-Arbeitsfläche (Taste D) direkt im Bearbeitungsmodus in einem eigenen Tab öffnen;
+// Figma erlaubt das Bearbeiten nicht im iframe. Derselbe Tab wird wiederverwendet.
+const workspaceUrl = computed(() => state.value.workspaceUrl || '')
+function openWorkspace() {
+  if (workspaceUrl.value) window.open(workspaceUrl.value, 'unterricht-figma-arbeitsflaeche')
+}
+// Figmas Bedienleisten werden abgeschnitten; andere Seiten werden ganz gezeigt
+const presentationIsFigma = computed(() => isFigmaEmbed(presentationUrl.value))
 const presentationMode = ref(null)
 const presentationOpen = computed(() => presentationMode.value !== null)
 const presentationLoaded = ref(false)
@@ -195,9 +206,10 @@ watch([current, phases], () => nextTick(fitLabel), { flush: 'post' })
 
 function onKey(event) {
   if (presentationOpen.value && event.key === 'Escape') { minimizePresentation(); return }
-  // Tastenkürzel: P öffnet die Präsentation, S schließt sie (nicht beim Tippen in Eingabefeldern)
+  // Tastenkürzel: P öffnet die Präsentation, S schließt sie, D öffnet die Figma-Arbeitsfläche (nicht beim Tippen in Eingabefeldern)
   const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest?.('input, textarea, [contenteditable="true"]')
   if (plainKey && event.key.toLowerCase() === 's' && presentationOpen.value) { minimizePresentation(); event.preventDefault(); return }
+  if (plainKey && event.key.toLowerCase() === 'd' && workspaceUrl.value) { openWorkspace(); event.preventDefault(); return }
   if (plainKey && event.key.toLowerCase() === 'p' && !presentationOpen.value && phases.value.length) { openPresentation('full', stagePresentationButton); event.preventDefault(); return }
   // Im ganzen Fenster steuern die Tasten nur die Präsentation; im Phasenfeld bleiben Phasen und Timer bedienbar.
   if (presentationMode.value === 'full') return
@@ -240,9 +252,8 @@ const remainingClock = computed(() => {
 // Timer nur in Phase 2 und Phase 4 (Index 1 und 3), unabhängig von den Titeln
 const TIMER_PHASES = [1, 3]
 const hasTimer = computed(() => Boolean(phase.value) && TIMER_PHASES.includes(current.value))
-// Zusätzlicher Text unter der Überschrift in Phase 2 und Phase 4; sichtbar ausschließlich in der aktiven Phase
-const TEXT_PHASES = [1, 3]
-const hasText = computed(() => Boolean(phase.value) && TEXT_PHASES.includes(current.value))
+// Textfeld in jeder Phase, direkt unter Titel und Zeit
+const hasText = computed(() => Boolean(phase.value))
 // Letzte Minute: dezente Warnung in der Timer-Kapsel
 const lastMinute = computed(() => elapsed.value > 0 && remainingMs.value > 0 && remainingMs.value <= 60000)
 const elapsedMinutes = computed(() => Math.min(phase.value?.minutes || 0, Math.floor(elapsed.value / 60000)))
@@ -289,8 +300,21 @@ const timeVisible = computed(() => timeVisibility.value[current.value] ?? false)
 function toggleTimeVisible() { timeVisibility.value = { ...timeVisibility.value, [current.value]: !timeVisible.value } }
 watch(() => state.value.draftId, () => { timeVisibility.value = {} })
 
+// Schriftgröße des Phasentexts: ein Wert für alle Phasenübersichten (alle Entwürfe und Fenster)
+const TEXT_SIZE_KEY = 'school-phase-overview-text-size-v1'
+const TEXT_SIZES = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2]
+const readTextSize = value => (TEXT_SIZES.includes(Number(value)) ? Number(value) : 1)
+const textSize = ref(1)
+function changeTextSize(step) {
+  const index = TEXT_SIZES.indexOf(textSize.value) + step
+  if (index < 0 || index >= TEXT_SIZES.length) return
+  textSize.value = TEXT_SIZES[index]
+  try { localStorage.setItem(TEXT_SIZE_KEY, String(textSize.value)) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
+}
+
 // Änderungen aus dem anderen Fenster (z. B. Admin-Ansicht) sofort übernehmen
 function onStorage(event) {
+  if (event.key === TEXT_SIZE_KEY) { textSize.value = readTextSize(event.newValue); return }
   if (event.key !== TEXTS_KEY) return
   try { ownTexts.value = JSON.parse(event.newValue) || {} } catch { /* Bisherige Texte behalten. */ }
 }
@@ -308,6 +332,7 @@ onMounted(() => {
   document.addEventListener('pointerdown', onOutsidePointer)
   try { state.value = JSON.parse(localStorage.getItem(STORAGE_KEY)) || state.value } catch { /* Leer starten. */ }
   try { ownTexts.value = JSON.parse(localStorage.getItem(TEXTS_KEY)) || {} } catch { /* Ohne eigene Texte starten. */ }
+  try { textSize.value = readTextSize(localStorage.getItem(TEXT_SIZE_KEY)) } catch { /* Standardgröße. */ }
   try {
     const saved = JSON.parse(localStorage.getItem(CURRENT_KEY))
     if (saved?.draftId === state.value.draftId && Number.isInteger(saved.index)) current.value = Math.min(saved.index, Math.max(0, phases.value.length - 1))
@@ -414,16 +439,24 @@ onBeforeUnmount(() => {
               @input="edit(index, 'label', $event.target.value); fitLabel()"
               @keydown.enter.prevent="$event.target.blur()"
             />
+            <span v-if="item.showTime && item.minutes" class="segment-time">{{ item.minutes }} Min.</span>
               <PhaseTextEditor
                 v-if="hasText && (!presenting || phase.text)"
                 :key="`${state.draftId}-${current}`"
                 class="segment-text"
+                :style="{ '--text-size': textSize }"
                 :model-value="phase.text || ''"
                 :label="`Text für Phase ${current + 1}`"
                 :placeholder="presenting ? '' : 'Text für diese Phase eingeben …'"
                 :readonly="presenting"
                 @update:model-value="edit(current, 'text', $event)"
-              />
+              >
+                <template #toolbar>
+                  <button type="button" class="text-size-button" :disabled="textSize === TEXT_SIZES[0]" title="Schrift kleiner (gilt für alle Phasenübersichten)" aria-label="Schrift kleiner" @mousedown.prevent @click="changeTextSize(-1)">A−</button>
+                  <span class="text-size-value" aria-live="polite">{{ Math.round(textSize * 100) }} %</span>
+                  <button type="button" class="text-size-button" :disabled="textSize === TEXT_SIZES[TEXT_SIZES.length - 1]" title="Schrift größer (gilt für alle Phasenübersichten)" aria-label="Schrift größer" @mousedown.prevent @click="changeTextSize(1)">A+</button>
+                </template>
+              </PhaseTextEditor>
             <!-- Unterer Bereich der aktiven Phase: Timer links, Dauer und Präsentation rechts -->
             <div class="segment-bottom">
                 <!-- Timer-Kapsel direkt in der Phase, nur in Phase 2 und 4 -->
@@ -489,6 +522,16 @@ onBeforeUnmount(() => {
                     </button>
                   </div>
                   <button
+                    v-if="workspaceUrl"
+                    type="button"
+                    class="clock"
+                    aria-label="Figma-Arbeitsfläche zum Bearbeiten in einem eigenen Tab öffnen"
+                    title="Figma-Arbeitsfläche öffnen (D)"
+                    @click="openWorkspace"
+                  >
+                    <PhFigmaLogo :size="22" weight="bold" />
+                  </button>
+                  <button
                     ref="stagePresentationButton"
                     type="button"
                     class="clock"
@@ -533,6 +576,7 @@ onBeforeUnmount(() => {
               <template v-else>{{ index + 1 }}</template>
             </span>
             <span class="segment-heading">{{ labelOf(item) }}</span>
+            <span v-if="item.showTime && item.minutes" class="segment-time">{{ item.minutes }} Min.</span>
           </button>
         </template>
       </nav>
@@ -565,7 +609,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <!-- Figmas Vollbild-Symbol oben rechts und Seitenzähler unten mittig liegen außerhalb des sichtbaren Ausschnitts -->
-      <div class="presentation-viewport"><iframe v-if="presentationLoaded" class="presentation-frame" :src="PRESENTATION_URL" title="Figma-Präsentation" allowfullscreen /></div>
+      <div class="presentation-viewport"><iframe v-if="presentationLoaded" class="presentation-frame" :class="{ figma: presentationIsFigma }" :src="presentationUrl" title="Präsentation" allowfullscreen /></div>
     </div>
   </main>
 </template>
@@ -625,7 +669,8 @@ h1 { margin: 0; font-size: clamp(22px, 2.2vw, 30px); letter-spacing: -0.01em; }
 .presentation.in-stage { box-sizing: border-box; border-style: solid; border-radius: 4px; overflow: hidden; z-index: 50; transition: border-color 0.4s; }
 .presentation.in-stage .presentation-bar { justify-content: flex-end; }
 .presentation-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.presentation-frame { position: absolute; top: -48px; left: 0; width: 100%; height: calc(100% + 104px); border: 0; }
+.presentation-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+.presentation-frame.figma { top: -48px; height: calc(100% + 104px); }
 .empty { color: var(--muted); font-size: 18px; }
 
 /* Fortschrittsleiste */
@@ -675,6 +720,7 @@ h1 { margin: 0; font-size: clamp(22px, 2.2vw, 30px); letter-spacing: -0.01em; }
   transition: background-color 0.4s, color 0.4s;
 }
 .segment.active .segment-number { background: var(--ink); color: var(--color); }
+.segment-time { display: block; margin-top: 4px; font-size: clamp(15px, 1.3vw, 20px); font-weight: 600; line-height: 1.2; opacity: 0.85; font-variant-numeric: tabular-nums; }
 .segment-heading { min-width: 0; max-width: 100%; font-weight: 700; font-size: clamp(18px, 1.7vw, 26px); line-height: 1.2; overflow-wrap: anywhere; }
 .segment-top { display: flex; align-items: center; gap: 10px; }
 .segment-input { flex: none; line-height: 1.2; width: calc(100% + 12px); padding: 2px 6px; margin: -2px -6px; border: 2px dashed transparent; border-radius: 4px; background: transparent; color: inherit; font-family: inherit; resize: none; outline: 0; display: block; overflow: hidden; }
@@ -684,7 +730,12 @@ h1 { margin: 0; font-size: clamp(22px, 2.2vw, 30px); letter-spacing: -0.01em; }
 /* Text direkt unter der Überschrift, linksbündig mit ihr; der Fett-Button liegt rechts darüber statt Platz zu belegen */
 .segment-text { position: relative; flex: 0 1 auto; width: 100%; margin-top: 14px; }
 .segment-text :deep(.toolbar) { position: absolute; right: 0; bottom: 100%; margin-bottom: 2px; z-index: 2; }
-.segment-text :deep(.editable) { min-height: 2.6em; padding-top: 2px; padding-bottom: 8px; margin-left: -8px; font-size: clamp(23px, 2.25vw, 34px); }
+.segment-text :deep(.editable) { min-height: 2.6em; padding-top: 2px; padding-bottom: 8px; margin-left: -8px; font-size: calc(clamp(23px, 2.25vw, 34px) * var(--text-size, 1)); }
+.text-size-button { display: grid; place-items: center; min-width: 38px; height: 38px; padding: 0 6px; border: 0; border-radius: 4px; background: #ffffff2e; color: #fff; font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
+.text-size-button:hover:not(:disabled) { background: #ffffff4d; }
+.text-size-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.text-size-button:disabled { opacity: .35; cursor: default; }
+.text-size-value { align-self: center; min-width: 44px; color: #fff; text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .segment-text.readonly :deep(.editable) { margin-left: -10px; }
 .time-track { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; overflow: hidden; border-radius: 0 0 4px 4px; background: color-mix(in srgb, var(--ink) 20%, transparent); cursor: ew-resize; touch-action: none; outline: 0; }
 .time-fill { position: absolute; inset: 0; background: var(--ink); transform: scaleX(var(--p, 0)); transform-origin: left; will-change: transform; }

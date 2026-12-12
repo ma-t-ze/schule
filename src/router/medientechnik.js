@@ -19,6 +19,12 @@ export default [
     meta: { requiresAuth: true }
   },
   {
+    path: '/3bkgd1-1-met/text-und-kontur',
+    name: 'met-text-und-kontur',
+    component: () => import('@/components/views/BKGD1MET/TextUndKontur.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/medientechnik',
     name: 'medientechnik',
     component: () => import('@/components/views/Medientechnik/MedientechnikPage.vue'),

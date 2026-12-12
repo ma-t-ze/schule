@@ -19,7 +19,7 @@ defineEmits(['edit', 'move', 'delete', 'drag-start', 'drag-end', 'drag-over', 'd
 <template>
   <article :class="[`${kind}-card`, 'story-card', { 'drop-active': dropActive, 'drop-before': dropPosition === 'before', 'drop-after': dropPosition === 'after', 'card-dragging': dragging, 'compact-card': compact }]" @dragover.prevent.stop="$emit('drag-over', $event)" @drop.stop.prevent="$emit('drop', $event)">
     <div class="card-header-shell"><div class="card-header-inner"><div class="card-toolbar" v-if="!readonly">
-      <Button text rounded size="small" class="drag-handle" draggable="true" :aria-label="`${label} ziehen`" :title="`${label} ziehen`" @dragstart.stop="$emit('drag-start', $event)" @dragend="$emit('drag-end')"><PhDotsSixVertical :size="17" /></Button>
+      <span class="drag-handle" draggable="true" role="img" :aria-label="`${label} ziehen`" :title="`${label} ziehen`" @dragstart.stop="$emit('drag-start', $event)" @dragend="$emit('drag-end')"><PhDotsSixVertical :size="17" /></span>
       <strong v-if="fixedHeading" class="fixed-card-heading">{{ fixedHeading }}</strong><span class="card-number" v-if="number">{{ number }}<template v-if="minutes"> · {{ minutes }} Min.</template></span><span v-else-if="!fixedHeading" class="card-toolbar-spacer"></span>
       <Button text rounded size="small" :aria-label="`${label} bearbeiten`" title="Text bearbeiten" @click="$emit('edit')"><PhPencilSimple :size="16" /></Button>
       <Button text rounded size="small" :aria-label="`${label} löschen`" title="Löschen" @click="$emit('delete')"><PhTrash :size="16" /></Button>
@@ -47,7 +47,8 @@ defineEmits(['edit', 'move', 'delete', 'drag-start', 'drag-end', 'drag-over', 'd
 .subtask-card { background: #fff4b4; border-color: #d5c873; box-shadow: 1px 3px 0 #e6e6df; }
 .card-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; margin: -4px -6px 8px; color: #344438; }
 .card-toolbar :deep(.p-button) { width: 28px; height: 28px; padding: 4px; color: inherit; flex-shrink: 0; }
-.card-toolbar .drag-handle { cursor: grab; }
+.card-toolbar .drag-handle { cursor: grab; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; user-select: none; -webkit-user-drag: element; }
+.card-toolbar .drag-handle:hover { background: rgb(0 0 0 / .06); }
 .card-toolbar .drag-handle:active { cursor: grabbing; }
 .card-number { font-size: 14px; font-weight: 600; margin-right: auto; }
 .fixed-card-heading { flex: 1 1 auto; font-size: 15px; line-height: 1.3; }.card-toolbar-spacer { flex: 1; }

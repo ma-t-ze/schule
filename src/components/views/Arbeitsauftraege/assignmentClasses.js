@@ -7,6 +7,7 @@ export const classes = [
     { title: 'Korrekturvorschläge Klassenarbeit 01', url: '/3bkgd1-1-met/korrekturvorschlaege-klassenarbeit-01', type: 'worksheet' },
     { title: 'Bewertungsbogen Klassenarbeit 01', url: '/3bkgd1-1-met/bewertungsbogen-klassenarbeit-01', type: 'worksheet' },
     { title: 'Buchstaben verformen', url: '/3bkgd1-1-met/buchstaben-verformen', type: 'worksheet', lesson: 'Vom Schriftzug zur Vektorkontur' },
+    { title: 'Wissenssicherung: Text und Kontur', url: '/3bkgd1-1-met/text-und-kontur', type: 'worksheet', lesson: 'Vom Schriftzug zur Vektorkontur' },
     { title: 'Kahoot Farbmischsysteme und Programme BKGD', url: '/kahoot-farbmischsysteme-programme-bkgd', type: 'app' },
     { title: 'Programme im ersten Jahr Medientechnik', url: '/programme-medientechnik-erstes-jahr', type: 'app' },
     { title: 'Hardwarekomponenten', url: '/hardwarekomponenten', type: 'app' },
