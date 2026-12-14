@@ -18,7 +18,7 @@ export function phaseDetails(phase) {
 }
 export function serializeStoryMapping(map) {
   const phases = map.phases
-  const result = [`# ${map.title}`, '', ...(map.summary || []), '', row(['Aktivität', ...phases.map(phase => phase.title)]), row(['---', ...phases.map(() => '---')])]
+  const result = [`# ${map.title}`, ...(map.subtitle ? [`## ${map.subtitle}`] : []), '', ...(map.summary || []), '', row(['Aktivität', ...phases.map(phase => phase.title)]), row(['---', ...phases.map(() => '---')])]
   let number = 1
   const taskNumbers = phases.map(phase => phase.tasks.map(() => number++))
   result.push(row(['Tasks', ...phases.map((phase, phaseIndex) => phase.tasks.map((task, taskIndex) => `**${taskNumbers[phaseIndex][taskIndex]}.** ${cardText(stripTaskNumber(task.title))}`).join('<br>'))]))

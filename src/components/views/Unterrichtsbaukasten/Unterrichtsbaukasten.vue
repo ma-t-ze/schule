@@ -2,9 +2,12 @@
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import { PhX } from '@phosphor-icons/vue'
+import { PhX, PhCaretDown } from '@phosphor-icons/vue'
 import Message from 'primevue/message'
 import Panel from 'primevue/panel'
+import Menu from 'primevue/menu'
+import Popover from 'primevue/popover'
+import PanelMenu from 'primevue/panelmenu'
 import Textarea from 'primevue/textarea'
 import { classes, endings, templates, basicPreparationFields, basicPreparationContext, socialForms, lessonDesignContext, makePrompt, initialForm } from './planning.js'
 import { entryTemplates, perspectives, designPrompt, parseDesign, lessonText, reviewPrompt, parseReview } from './studio.js'
@@ -24,13 +27,13 @@ import TheoryDialog from './components/TheoryDialog.vue'
 import LearningTheoriesPanel from './components/LearningTheoriesPanel.vue'
 import PhaseOverviewPanel from './components/PhaseOverviewPanel.vue'
 import ArbeitsauftragPanel from './components/ArbeitsauftragPanel.vue'
+import { removeAssignmentSelection } from './assignmentSelection.js'
 import InteraktivPanel from './components/InteraktivPanel.vue'
 import DraftHistoryPanel from './components/DraftHistoryPanel.vue'
 import PlanProposalDialog from './components/PlanProposalDialog.vue'
 import ReviewPanel from './components/ReviewPanel.vue'
 import { importHierarchicalList } from './hierarchicalStoryMapping.js'
-import { embedPresentationUrl, workspaceUrl, loadPresentationLink, savePresentationLink, WORKSPACE_KEY } from './presentationLink.js'
-import { loadOwnPhases, saveOwnPhases, addPhase as addOverviewPhase, movePhase as moveOverviewPhase, removePhase as removeOverviewPhase, setMinutes as setOverviewMinutes, setShowTime as setOverviewShowTime, reorderByPosition, withoutPhaseTexts, cleanPhase } from './phaseOverviewList.js'
+import { loadOwnPhases, saveOwnPhases, addPhase as addOverviewPhase, movePhase as moveOverviewPhase, removePhase as removeOverviewPhase, setMinutes as setOverviewMinutes, setShowTime as setOverviewShowTime, setShowCountdown as setOverviewShowCountdown, setPhaseField as setOverviewPhaseField, withOwnTexts, reorderByPosition, withoutPhaseTexts, defaultPhases, copyPhasesFrom } from './phaseOverviewList.js'
 import { readMaterialDocument } from './materialDocuments.js'
 import { planProposalPrompt, parsePlanProposal, planChanges, planLimits, planSchedule, describeSchedule } from './verlaufsplanProposal.js'
 import { TEMPLATE_TAB, loadPlanVersions, savePlanVersions, addPlanVersion, removePlanVersion, removeAllPlanVersions, versionLabel, versionsKey } from './planVersions.js'
@@ -55,6 +58,11 @@ const gmtDialogOpen = ref(false)
 const materialDocuments = ref([])
 function saveMaterials(value) { form.mediaMaterials = value.text; materialDocuments.value = value.documents }
 const selectedOutputDocumentIds = ref([])
+// Arbeitsaufträge, die dieser Stunde zugeordnet sind (URLs aus der Liste der Arbeitsaufträge)
+const assignmentUrls = ref([])
+// Interaktive Demos, die dieser Stunde zugeordnet sind (URLs aus interactiveDemos.js)
+const interactiveUrls = ref([])
+const validAssignmentUrls = value => Array.isArray(value) ? [...new Set(value.filter(url => typeof url === 'string' && url.startsWith('/')))] : []
 const generatedDocuments = ref([])
 const selectedTheoryIds = ref([])
 const theoryDocuments = computed(() => learningTheoryDocuments.map(item => ({ ...item, selected: selectedTheoryIds.value.includes(item.id) })))
@@ -117,6 +125,30 @@ const error = ref('')
 const storageError = ref('')
 const service = ref('checking')
 const centerHeading = ref(null)
+// Kopfzeile: vergangene Unterrichtsentwürfe als Auswahlliste, nur nach Titel; der geöffnete Entwurf ist ausgegraut.
+const pastDraftsMenu = ref(null)
+// Gruppiert nach Klasse (Reihenfolge wie in der Klassenliste), Entwürfe ohne Klasse zuletzt.
+const pastDraftItems = computed(() => {
+  const groups = [...classes.map(item => ({ id: item.id, label: item.label })), { id: '', label: 'Ohne Klasse' }]
+    .map(group => ({ label: group.label, items: draftHistory.value
+      .filter(record => (record.classIds?.find(id => classes.some(item => item.id === id)) || '') === group.id)
+      .map(record => ({ label: record.title, disabled: record.id === activeDraftId.value, command: () => { pastDraftsMenu.value?.hide(); openDraft(record) } })) }))
+  // Jede Klasse klappt nach unten auf (mit Anzahl); die Titel erscheinen erst beim Aufklappen der Klasse.
+  return groups.filter(group => group.items.length).map(group => ({ ...group, label: `${group.label} (${group.items.length})` }))
+})
+// Klasse des Entwurfs im Seitenkopf wählen; gilt für Prompts, Verlaufsplan und Arbeitsauftrag.
+const classMenu = ref(null)
+const selectedClassLabel = computed(() => classes.filter(item => classIds.value.includes(item.id)).map(item => item.label).join(', '))
+const classItems = computed(() => [
+  ...classes.map(item => ({ label: `${classIds.value.includes(item.id) ? '✓ ' : ''}${item.label}`, command: () => { classIds.value = [item.id] } })),
+  ...(classIds.value.length ? [{ separator: true }, { label: 'Keine Klasse', command: () => { classIds.value = [] } }] : [])
+])
+// Seitenkopf: Titel des aktuellen Unterrichtsentwurfs (Überschrift des Storymappings, sonst Thema bzw. Lernziel).
+const lessonTitle = computed(() => { const heading = visibleStoryMapping.value.match(/^#{1,2}\s+(.+)$/m)?.[1]?.trim(); return ((heading && heading !== 'Storymapping' ? heading : '') || form.topic.trim() || form.goal.trim() || 'Neuer Unterrichtsentwurf').slice(0, 100) })
+// Untertitel der Stunde: erste Überschrift der zweiten Ebene (## …) vor der Storymapping-Tabelle.
+const lessonSubtitle = computed(() => { const head = visibleStoryMapping.value.split('\n'); const table = head.findIndex(line => line.trim().startsWith('|')); return ((table < 0 ? head : head.slice(0, table)).find(line => /^##\s+/.test(line)) || '').replace(/^##\s+/, '').trim() })
+// Bereich „Stundenarchitektur“: beim Laden eingeklappt, öffnet sich bei neuen Codex-Ergebnissen.
+const architectureCollapsed = ref(true)
 const storyBoard = ref(null)
 let pollTimer
 let disposed = false
@@ -167,7 +199,7 @@ function save() {
   if (!ready) return
   try {
     localStorage.setItem(storageKey, JSON.stringify({
-      version: 2, draftHistory: draftHistory.value, activeDraftId: activeDraftId.value, materialDocuments: materialDocuments.value, selectedOutputDocumentIds: selectedOutputDocumentIds.value, selectedAffectiveGoalIds: selectedAffectiveGoalIds.value, selectedCognitiveGoalIds: selectedCognitiveGoalIds.value, selectedTheoryIds: selectedTheoryIds.value, form: { ...form }, workflowStep: workflowStep.value, classIds: classIds.value, entryIds: entryIds.value,
+      version: 2, draftHistory: draftHistory.value, activeDraftId: activeDraftId.value, materialDocuments: materialDocuments.value, selectedOutputDocumentIds: selectedOutputDocumentIds.value, assignmentUrls: assignmentUrls.value, interactiveUrls: interactiveUrls.value, selectedAffectiveGoalIds: selectedAffectiveGoalIds.value, selectedCognitiveGoalIds: selectedCognitiveGoalIds.value, selectedTheoryIds: selectedTheoryIds.value, form: { ...form }, workflowStep: workflowStep.value, classIds: classIds.value, entryIds: entryIds.value,
       skills: skillOverride.value, activity: activityOverride.value, prompt: promptOverride.value, promptStale: promptStale.value,
       lessonDraft: lessonDraft.value, generatedDocuments: generatedDocuments.value, entryGuidance: entryGuidance.value, taskGuidance: { ...taskGuidance }, jobTarget: jobTarget.value, phases: { ...phases }, notes: notes.value, legacyDraft: legacyDraft.value, rawResponse: rawResponse.value,
       selectedPerspectives: selectedPerspectives.value, reviews: { ...reviews }, reviewSources: { ...reviewSources },
@@ -176,7 +208,7 @@ function save() {
     storageError.value = ''
   } catch { storageError.value = 'Die Eingaben können in diesem Browser nicht gespeichert werden. Kopiere deinen Entwurf vor dem Schließen, um ihn zu sichern.' }
 }
-watch([workflowStep, materialDocuments, selectedOutputDocumentIds, generatedDocuments, selectedAffectiveGoalIds, selectedCognitiveGoalIds, draftHistory, activeDraftId, selectedTheoryIds, form, classIds, entryIds, skillOverride, activityOverride, promptOverride, promptStale, lessonDraft, entryGuidance, taskGuidance, jobTarget, phases, notes, legacyDraft, rawResponse, selectedPerspectives, reviews, reviewSources, jobId, jobType, jobPerspectives, jobSource, jobMapping], save, { deep: true })
+watch([workflowStep, materialDocuments, selectedOutputDocumentIds, assignmentUrls, interactiveUrls, generatedDocuments, selectedAffectiveGoalIds, selectedCognitiveGoalIds, draftHistory, activeDraftId, selectedTheoryIds, form, classIds, entryIds, skillOverride, activityOverride, promptOverride, promptStale, lessonDraft, entryGuidance, taskGuidance, jobTarget, phases, notes, legacyDraft, rawResponse, selectedPerspectives, reviews, reviewSources, jobId, jobType, jobPerspectives, jobSource, jobMapping], save, { deep: true })
 const { syncState, syncLabel, syncDrafts, markDeleted, flush: flushDraftSync } = useDraftSync({
   draftHistory,
   activeDraftId,
@@ -202,9 +234,14 @@ function deleteDraft() {
   draftHistory.value = draftHistory.value.filter(item => item.id !== record.id)
   markDeleted(record)
   try { removeAllPlanVersions(localStorage, record.id) } catch { /* Verlaufsplan-Fassungen bleiben dann erhalten. */ }
+  removeAssignmentSelection(localStorage, record.id)
   deleteDraftDialogOpen.value = false
   draftToDelete.value = null
   save()
+}
+function sameDraftContent(existing, record) {
+  const content = item => JSON.stringify(Object.keys(record).filter(key => key !== 'updatedAt').map(key => [key, item[key] ?? null]))
+  return content(existing) === content(record)
 }
 function archiveDraft(force = false) {
   const hasInputs = [form.topic, form.priorKnowledge, form.connections, form.topicScope, form.goal, form.evidence, form.requirements, form.mediaMaterials, entryGuidance.value, ...Object.values(taskGuidance)].some(value => value.trim()) || classIds.value.length || selectedTheoryIds.value.length || selectedCognitiveGoalIds.value.length || selectedAffectiveGoalIds.value.length || materialDocuments.value.length
@@ -216,13 +253,18 @@ function archiveDraft(force = false) {
   const record = {
     id: activeDraftId.value, title: draftText === emptyStoryMapping ? (form.topic.trim() || form.goal.trim() || 'Unterrichtsentwurf').slice(0, 100) : draftTitle(draftText, form.goal), text: draftText,
     isExample: false, form: { ...form }, classIds: [...classIds.value], entryIds: [...entryIds.value], entryGuidance: entryGuidance.value, taskGuidance: { ...taskGuidance },
-    selectedTheoryIds: [...selectedTheoryIds.value], selectedCognitiveGoalIds: [...selectedCognitiveGoalIds.value], selectedAffectiveGoalIds: [...selectedAffectiveGoalIds.value], selectedOutputDocumentIds: [...selectedOutputDocumentIds.value], generatedDocuments: structuredClone(generatedDocuments.value.map(item => JSON.parse(JSON.stringify(item)))), materialDocuments: materialDocuments.value.map(item => ({ ...item })), updatedAt: new Date().toISOString()
+    selectedTheoryIds: [...selectedTheoryIds.value], selectedCognitiveGoalIds: [...selectedCognitiveGoalIds.value], selectedAffectiveGoalIds: [...selectedAffectiveGoalIds.value], selectedOutputDocumentIds: [...selectedOutputDocumentIds.value], assignmentUrls: [...assignmentUrls.value], interactiveUrls: [...interactiveUrls.value], generatedDocuments: structuredClone(generatedDocuments.value.map(item => JSON.parse(JSON.stringify(item)))), materialDocuments: materialDocuments.value.map(item => ({ ...item })), updatedAt: new Date().toISOString()
   }
+  // Unveränderten Entwurf nicht neu stempeln: Ein frischer Zeitstempel würde einen veralteten Stand
+  // (z. B. aus einem zweiten Tab) beim Abgleich gewinnen lassen und neuere Änderungen wie den Titel überschreiben.
+  if (existing && sameDraftContent(existing, record)) return
   if (existing) Object.assign(existing, record)
   else draftHistory.value.unshift(record)
 }
 watch(lessonDraft, () => archiveDraft(), { flush: 'sync' })
 watch(generatedDocuments, () => archiveDraft(true), { deep: true })
+// Klassenwahl sofort im Entwurf speichern (auch für die Gruppierung der vergangenen Entwürfe).
+watch([classIds, assignmentUrls, interactiveUrls], () => archiveDraft(true), { deep: true })
 function newLessonDraft() {
   if (busy.value || jobId.value) return
   archiveDraft(true)
@@ -235,6 +277,8 @@ function newLessonDraft() {
   materialDocuments.value = []
   selectedTheoryIds.value = []
   selectedOutputDocumentIds.value = []
+  assignmentUrls.value = []
+  interactiveUrls.value = []
   generatedDocuments.value = []
   selectedCognitiveGoalIds.value = []
   selectedAffectiveGoalIds.value = []
@@ -276,6 +320,8 @@ async function openDraft(record) {
   selectedTheoryIds.value = (record.selectedTheoryIds || []).filter(id => learningTheoryDocuments.some(item => item.id === id))
   materialDocuments.value = restoreMaterialDocuments(record.materialDocuments)
   selectedOutputDocumentIds.value = validOutputDocumentIds(record.selectedOutputDocumentIds)
+  assignmentUrls.value = validAssignmentUrls(record.assignmentUrls)
+  interactiveUrls.value = validAssignmentUrls(record.interactiveUrls)
   generatedDocuments.value = Array.isArray(record.generatedDocuments) ? record.generatedDocuments : []
   selectedAffectiveGoalIds.value = validAffectiveGoalIds(record.selectedAffectiveGoalIds)
   selectedCognitiveGoalIds.value = validCognitiveGoalIds(record.selectedCognitiveGoalIds)
@@ -322,6 +368,7 @@ async function poll() {
         if (!jobMapping.value || visibleStoryMapping.value !== jobMapping.value) throw new Error('Das Storymapping wurde während der Anfrage verändert.')
         lessonDraft.value = addSuggestedSubtasks(jobMapping.value, job.result)
         jobMapping.value = ''
+        architectureCollapsed.value = false
         await nextTick()
         centerHeading.value?.focus()
         refreshPrompt()
@@ -329,6 +376,7 @@ async function poll() {
         if (!jobMapping.value || visibleStoryMapping.value !== jobMapping.value) throw new Error('Das Storymapping wurde während der Anfrage verändert.')
         lessonDraft.value = replaceEntrySubtasks(jobMapping.value, job.result)
         jobMapping.value = ''
+        architectureCollapsed.value = false
         await nextTick()
         centerHeading.value?.focus()
       } else if (jobType.value === 'task-adjust') {
@@ -336,6 +384,7 @@ async function poll() {
         lessonDraft.value = replaceTaskSubtasks(jobMapping.value, job.result, jobTarget.value)
         jobMapping.value = ''
         jobTarget.value = ''
+        architectureCollapsed.value = false
         await nextTick()
         centerHeading.value?.focus()
       } else if (jobType.value === 'review') {
@@ -347,6 +396,7 @@ async function poll() {
         // Accept an in-flight response from the previous format without losing its content.
         try { const old = parseDesign(job.result); lessonDraft.value = lessonText(form, old, old.notes) }
         catch { lessonDraft.value = job.result }
+        architectureCollapsed.value = false
         await nextTick()
         centerHeading.value?.focus()
       }
@@ -381,43 +431,51 @@ async function submit(type) {
 const phaseChannel = new BroadcastChannel('school-phase-overview-v1')
 // Je Ansicht ein eigenes Fenster: Admin (bearbeiten) und Präsentation (nur anzeigen)
 const phaseOverviewWindows = {}
-// Eigene Phasenliste der Übersicht; null = noch keine, dann dienen die Phasen des Storymappings als Vorlage.
+// Eigene Phasenliste der Übersicht, getrennt vom Storymapping; null = noch keine, dann gilt der Grundvorschlag.
 const ownOverviewPhases = ref(null)
 watch(activeDraftId, draftId => { try { ownOverviewPhases.value = loadOwnPhases(localStorage, draftId) } catch { ownOverviewPhases.value = null } }, { immediate: true })
-const overviewPhases = computed(() => ownOverviewPhases.value ?? (storyBoard.value?.phaseOverview || []).map(cleanPhase))
+const overviewPhases = computed(() => ownOverviewPhases.value ?? defaultPhases())
+// Eigene Texte aus dem Admin-Fenster (Überschrift, Text je Position); das Panel zeigt sie mit an
+const OVERVIEW_TEXTS_KEY = 'school-phase-overview-texts-v1'
+const overviewTexts = ref({})
+function readOverviewTexts() { try { overviewTexts.value = JSON.parse(localStorage.getItem(OVERVIEW_TEXTS_KEY) || '{}')?.[activeDraftId.value] || {} } catch { overviewTexts.value = {} } }
+watch(activeDraftId, readOverviewTexts, { immediate: true })
+function onOverviewTextsStorage(event) { if (event.key === OVERVIEW_TEXTS_KEY) readOverviewTexts() }
+window.addEventListener('storage', onOverviewTextsStorage)
+onBeforeUnmount(() => window.removeEventListener('storage', onOverviewTextsStorage))
+const panelPhases = computed(() => withOwnTexts(overviewPhases.value, overviewTexts.value))
+// Überschrift oder Text im Panel ändern: gilt nur für diesen Entwurf. Ein abweichender Text aus dem Admin-Fenster
+// wird dabei für dieses Feld entfernt, damit Panel und Fenster denselben Stand zeigen.
+function changeOverviewField(index, field, value) {
+  const list = setOverviewPhaseField(overviewPhases.value, index, field, value)
+  if (!list) return
+  try {
+    const texts = JSON.parse(localStorage.getItem(OVERVIEW_TEXTS_KEY) || '{}')
+    const own = texts[activeDraftId.value]?.[index]
+    if (own && field in own) {
+      const { [field]: _removed, ...rest } = own
+      texts[activeDraftId.value] = { ...texts[activeDraftId.value], [index]: rest }
+      localStorage.setItem(OVERVIEW_TEXTS_KEY, JSON.stringify(texts))
+    }
+  } catch { /* Eigene Texte bleiben dann bestehen. */ }
+  readOverviewTexts()
+  saveOverviewPhases(list)
+}
 function saveOverviewPhases(list) {
   ownOverviewPhases.value = list
   try { saveOwnPhases(localStorage, activeDraftId.value, list) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
-}
-// Link der Präsentation (öffnet sich in der Phasenübersicht mit P); je Entwurf gespeichert
-const presentationLink = ref('')
-watch(activeDraftId, draftId => { try { presentationLink.value = loadPresentationLink(localStorage, draftId) } catch { presentationLink.value = '' } }, { immediate: true })
-// Link der Figma-Arbeitsfläche (öffnet sich in der Phasenübersicht mit D)
-const workspaceLink = ref('')
-watch(activeDraftId, draftId => { try { workspaceLink.value = loadPresentationLink(localStorage, draftId, WORKSPACE_KEY) } catch { workspaceLink.value = '' } }, { immediate: true })
-function changeWorkspaceLink(value) {
-  const link = String(value || '').trim()
-  if (link && !workspaceUrl(link)) return false
-  workspaceLink.value = link
-  try { savePresentationLink(localStorage, activeDraftId.value, link, WORKSPACE_KEY) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
-  return true
-}
-// Gibt false zurück, wenn der Link nicht verwendet werden kann
-function changePresentationLink(value) {
-  const link = String(value || '').trim()
-  if (link && !embedPresentationUrl(link)) return false
-  presentationLink.value = link
-  try { savePresentationLink(localStorage, activeDraftId.value, link) } catch { /* Ohne Speicher nur für diese Sitzung. */ }
-  return true
 }
 function changeOverviewMinutes(index, value) {
   const list = setOverviewMinutes(overviewPhases.value, index, value)
   if (list) saveOverviewPhases(list)
   return Boolean(list)
 }
+// Löschen und Verschieben: eigene Texte wandern mit, das Panel liest sie danach neu,
+// sonst lägen sie noch auf den alten Positionen und die falsche Phase sähe gelöscht aus.
 function changeOverviewOrder({ list, order }) {
-  saveOverviewPhases(list)
   applyPhaseOrder(order)
+  readOverviewTexts()
+  saveOverviewPhases(list)
 }
 function resetOverviewPhases() {
   saveOverviewPhases(null)
@@ -426,9 +484,27 @@ function resetOverviewPhases() {
     if (texts[activeDraftId.value]) texts[activeDraftId.value] = withoutPhaseTexts(texts[activeDraftId.value])
     localStorage.setItem('school-phase-overview-texts-v1', JSON.stringify(texts))
   } catch { /* Eigene Texte bleiben dann erhalten. */ }
+  readOverviewTexts()
+}
+// Phasenübersicht eines vergangenen Entwurfs übernehmen (Phasenliste und eigene Phasentexte)
+// Alle Entwürfe, gruppiert nach Klasse wie im Seitenkopf; der geöffnete Entwurf ist ausgegraut.
+const pastOverviewDraftGroups = computed(() => [...classes.map(item => ({ id: item.id, label: item.label })), { id: '', label: 'Ohne Klasse' }]
+  .map(group => ({ label: group.label, drafts: draftHistory.value
+    .filter(record => (record.classIds?.find(id => classes.some(item => item.id === id)) || '') === group.id)
+    .map(record => ({ id: record.id, title: record.title, disabled: record.id === activeDraftId.value })) }))
+  .filter(group => group.drafts.length))
+function copyOverviewPhases(fromId) {
+  // Die übernommene Phasenübersicht ist eine eigene Kopie für diesen Entwurf; der Quellentwurf bleibt unverändert.
+  let list = null
+  try { list = copyPhasesFrom(localStorage, draftHistory.value.find(record => record.id === fromId), activeDraftId.value) } catch { /* Ohne Speicher keine Übernahme. */ }
+  if (!list) { error.value = 'Dieser Entwurf hat keine Phasen, die übernommen werden können.'; return }
+  ownOverviewPhases.value = list
+  readOverviewTexts()
+  // Aktuelle Phase der Präsentationsansicht auf den Anfang setzen
+  try { localStorage.setItem('school-phase-overview-current-v1', JSON.stringify({ draftId: activeDraftId.value, index: 0 })) } catch { /* Ohne Speicher weiter. */ }
 }
 function publishPhaseOverview() {
-  const payload = { type: 'state', draftId: activeDraftId.value, phases: overviewPhases.value.map(phase => ({ ...phase })), presentationUrl: embedPresentationUrl(presentationLink.value) || '', workspaceUrl: workspaceUrl(workspaceLink.value) || '' }
+  const payload = { type: 'state', draftId: activeDraftId.value, phases: overviewPhases.value.map(phase => ({ ...phase })) }
   localStorage.setItem('school-phase-overview-v1', JSON.stringify(payload))
   phaseChannel.postMessage(payload)
 }
@@ -464,10 +540,13 @@ function openPhaseOverview(view = 'admin') {
   phaseOverviewWindows[view] = window.open(`/unterricht-planen/phasenuebersicht?ansicht=${view}`, `unterricht-phasenuebersicht-${view}`)
   if (!phaseOverviewWindows[view]) error.value = 'Das Fenster konnte nicht geöffnet werden. Bitte Pop-ups erlauben.'
 }
-watch(() => [overviewPhases.value, presentationLink.value, workspaceLink.value, activeDraftId.value, boardVersion.value], () => {
+watch(() => [overviewPhases.value, activeDraftId.value], () => {
   publishPhaseOverview()
 }, { flush: 'post' })
 onBeforeUnmount(() => phaseChannel.close())
+// Der Verlaufsplan liegt beim Laden in einem eingeklappten Panel; beim Aufklappen die Höhe neu messen.
+let planFrameResize = null
+async function remeasurePlanFrame() { await nextTick(); planFrameResize?.() }
 function resizePlanFrame(event) {
   const frame = event.target
   const doc = frame.contentDocument
@@ -477,6 +556,7 @@ function resizePlanFrame(event) {
     if (main) frame.style.height = `${Math.ceil(main.getBoundingClientRect().bottom + parseFloat(getComputedStyle(main).marginBottom))}px`
   }
   resize()
+  planFrameResize = resize
   const observer = new ResizeObserver(resize)
   observer.observe(doc.querySelector('main') || doc.body)
   frame.addEventListener('load', () => observer.disconnect(), { once: true })
@@ -564,11 +644,7 @@ watch(activeDraftId, () => { planNotice.value = '' })
 function planApi() {
   try { return planFrame.value?.contentWindow?.verlaufsplanApi || null } catch { return null }
 }
-// Nur die Phasendauer wird übernommen. Überschriften und Texte der Phasenübersicht sind schülergerecht formuliert
-// und gehören nicht in den Verlaufsplan; die Inhalte liest Codex direkt aus dem Storymapping.
-function planMinutes() {
-  return overviewPhases.value.slice(0, 5).map(phase => phase.minutes || null)
-}
+// Die Phasenübersicht ist vom Verlaufsplan getrennt: Es werden keine Phasendauern aus ihr übernommen.
 // Nach einem Neuladen ist das iframe evtl. noch nicht bereit
 async function waitForPlanApi(timeoutMs = 8000) {
   const expected = new URL(planSrc.value, location.origin).search
@@ -592,7 +668,6 @@ async function proposePlan() {
     socialForm: socialForms.find(item => item.id === form.socialForm)?.label || '',
     mediaMaterials: form.mediaMaterials,
     goalContext: cognitiveGoalContext(selectedCognitiveGoalIds.value) + affectiveGoalContext(selectedAffectiveGoalIds.value),
-    minutes: planMinutes(),
     template
   })
   if (new TextEncoder().encode(requestText).length > 60_000) { error.value = 'Der Auftrag ist zu lang. Bitte das Storymapping kürzen.'; return }
@@ -631,9 +706,9 @@ async function finishPlanJob(result) {
 }
 function showPlanProposal(api, proposal, stale = false) {
   const structure = api.structure()
-  const changes = planChanges(structure, proposal, planMinutes(), planLimits(api.structure('template')))
+  const changes = planChanges(structure, proposal, [], planLimits(api.structure('template')))
   planStale.value = stale
-  planTiming.value = describeSchedule(planSchedule(structure, planMinutes()))
+  planTiming.value = describeSchedule(planSchedule(structure))
   if (!changes.length) { planNotice.value = 'Der Vorschlag entspricht bereits dem aktuellen Verlaufsplan.'; return }
   planProposal.value = changes.map(change => ({ ...change, selected: true }))
   planDialogOpen.value = true
@@ -690,6 +765,8 @@ onMounted(async () => {
       workflowStep.value = ['goal', 'features', 'lesson', 'design'].includes(saved.workflowStep) ? saved.workflowStep : (saved.form.goal ? 'design' : 'goal')
       materialDocuments.value = restoreMaterialDocuments(saved.materialDocuments)
       selectedOutputDocumentIds.value = validOutputDocumentIds(saved.selectedOutputDocumentIds)
+      assignmentUrls.value = validAssignmentUrls(saved.assignmentUrls)
+      interactiveUrls.value = validAssignmentUrls(saved.interactiveUrls)
       generatedDocuments.value = Array.isArray(saved.generatedDocuments) ? saved.generatedDocuments : []
       selectedAffectiveGoalIds.value = validAffectiveGoalIds(saved.selectedAffectiveGoalIds)
       selectedCognitiveGoalIds.value = validCognitiveGoalIds(saved.selectedCognitiveGoalIds)
@@ -751,14 +828,15 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
 <template>
   <main class="builder-page">
     <div class="builder-shell">
-      <RouterLink to="/" class="back">← Unterricht planen</RouterLink>
-      <header class="page-header"><p class="eyebrow">UNTERRICHT PLANEN</p><div class="page-title-row"><h1>Unterricht planen</h1><Button label="Neuer Unterrichtsentwurf" outlined :disabled="busy || !!jobId" @click="newLessonDraft" /></div></header>
+      <RouterLink to="/" class="back">← Unterricht entwerfen</RouterLink>
+      <header class="page-header"><div class="page-title-row"><div class="lesson-heading"><h1 class="lesson-title">{{ lessonTitle }}</h1><p v-if="lessonSubtitle" class="lesson-subtitle">{{ lessonSubtitle }}</p></div><div class="header-actions"><Button :label="selectedClassLabel || 'Klasse auswählen'" icon-pos="right" outlined class="new-draft-button" aria-haspopup="menu" aria-controls="class-menu" :disabled="busy || !!jobId" @click="classMenu?.toggle($event)"><template #icon><PhCaretDown :size="14" weight="bold" aria-hidden="true" /></template></Button><Menu id="class-menu" ref="classMenu" :model="classItems" popup /><Button label="Vergangene Unterrichtsentwürfe" icon-pos="right" outlined class="new-draft-button" aria-haspopup="dialog" aria-controls="past-drafts-menu" :disabled="busy || !!jobId || !draftHistory.length" @click="pastDraftsMenu?.toggle($event)"><template #icon><PhCaretDown :size="14" weight="bold" aria-hidden="true" /></template></Button><Popover id="past-drafts-menu" ref="pastDraftsMenu"><PanelMenu :model="pastDraftItems" class="past-drafts-list" :style="{ width: 'min(380px, calc(100vw - 48px))', maxHeight: '60vh', overflowY: 'auto' }" /></Popover><Button label="Neuer Unterrichtsentwurf" class="new-draft-button new-draft-primary" :disabled="busy || !!jobId" @click="newLessonDraft" /></div></div></header>
       <Message v-if="storageError" severity="warn" :closable="false">{{ storageError }}</Message>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
       <div v-if="busy" class="job-status" role="status">{{ jobType === 'review' ? 'Codex prüft den aktuellen Unterrichtsentwurf aus den ausgewählten Sichtweisen …' : 'Codex bearbeitet deinen aktuellen Auftrag …' }}</div>
       <Message v-if="!aiLocal" severity="info" :closable="false">Online lassen sich die Unterrichtsentwürfe ansehen und bearbeiten. Die mit „Nur lokal“ markierten KI-Funktionen benötigen den lokalen Codex-Dienst und stehen nur bei <code>npm run serve</code> zur Verfügung.</Message>
       <Button v-if="jobId && !busy" label="Auftrag erneut abrufen" outlined @click="resumeJob" />
 
+      <Panel header="Stundenthema" toggleable collapsed class="content-panel">
       <div class="builder-columns">
         <section class="prerequisites column"><div class="column-heading"><p class="eyebrow">01 · GRUNDLAGE</p><h2>Grundsätzliches klären</h2></div>
           <Panel header="Lehrpläne" toggleable collapsed class="choice-panel">
@@ -792,12 +870,13 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
         </section>
 
       </div>
+      </Panel>
       <Dialog v-model:visible="promptDialogOpen" :header="workflowStep === 'goal' ? 'Prompt · Lernziel vorschlagen' : workflowStep === 'lesson' ? 'Prompt · Unterricht vorschlagen' : 'Aktueller Prompt'" modal dismissable-mask :style="{ width: 'min(780px, calc(100vw - 32px))' }">
         <label for="lesson-prompt" class="sr-only">Bearbeitbarer Prompt für Codex</label><Textarea id="lesson-prompt" ref="promptInput" v-model="prompt" rows="12" class="prompt-input" style="width: 100%; box-sizing: border-box; min-height: 240px; max-height: 50vh; overflow-y: auto; resize: vertical;" />
         <Message v-if="promptStale" severity="warn" :closable="false">Die Vorgaben haben sich geändert. Aktualisiere den Prompt oder behalte den manuellen Prompt.</Message>
         <div class="actions"><Button v-if="promptOverride !== null" label="Aus Eingaben aktualisieren" size="small" outlined @click="refreshPrompt" /><Button v-if="promptStale" label="Manuellen Prompt beibehalten" size="small" outlined @click="promptStale = false" /></div>
       </Dialog>
-      <section class="mapping-section" aria-labelledby="proposal-heading"><div class="column-heading"><p class="eyebrow">STUNDENENTWURF</p><div class="mapping-heading-row"><h2 id="proposal-heading" ref="centerHeading" tabindex="-1">Aktuelles Storymapping</h2><Button label="Als PDF herunterladen" outlined size="small" @click="storyBoard?.exportPdf()" /></div></div>
+      <section class="mapping-section" aria-labelledby="proposal-heading"><Panel v-model:collapsed="architectureCollapsed" header="Stundenarchitektur (Story Mapping)" toggleable class="content-panel"><div class="column-heading"><div class="mapping-heading-row"><h2 id="proposal-heading" ref="centerHeading" tabindex="-1">Aktuelles Storymapping</h2><Button label="Als PDF herunterladen" outlined size="small" @click="storyBoard?.exportPdf()" /></div></div>
         <p v-if="!lessonDraft" class="help">Das Grundgerüst ist noch unausgefüllt. Ergänze passende Handlungsschritte oder erstelle einen Vorschlag.</p>
           <StoryMappingBoard :key="boardVersion" ref="storyBoard" v-model:text="visibleStoryMapping" v-model:entry-ids="entryIds" v-model:entry-guidance="entryGuidance" @adjust-entry="adjustEntrySubtasks" :task-guidance="taskGuidance" @update:task-guidance="value => Object.assign(taskGuidance, value)" @adjust-task="adjustTaskSubtasks" v-model:class-ids="classIds" v-model:arrangement="form.arrangement" :arrangement-descriptions="arrangementDescriptions" :readonly="phasesLocked" />
           <div class="list-upload">
@@ -806,7 +885,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
             <p class="help">Datei als .txt, .md oder .docx, nummeriert als „1 Einstieg (ca. 5 Min.)“, „1.1 Task“, „1.1.1 Subtask“.</p>
             <Message v-if="listUploadMessage" :severity="listUploadError ? 'error' : 'success'" :closable="false">{{ listUploadMessage }}</Message>
           </div>
-          <Panel header="Verlaufsplan" toggleable style="margin-top: 24px">
+          </Panel>
+          <Panel header="Verlaufsplan" toggleable collapsed style="margin-top: 8px" @toggle="remeasurePlanFrame">
             <Button :label="planBusy ? 'Vorschlag wird erstellt …' : 'Aus Storymapping vorschlagen'" :loading="planBusy" :disabled="!canProposePlan && !planBusy" size="small" style="margin-right: 12px" title="Codex schlägt Inhalte für den Verlaufsplan vor. Du entscheidest danach Feld für Feld, was übernommen wird." @click="proposePlan" /><span v-if="!aiLocal" class="local-only" style="margin-right: 12px" title="Diese KI-Funktion benötigt den lokalen Codex-Dienst und steht online nicht zur Verfügung.">Nur lokal</span>
             <Button :label="planPdfBusy ? 'PDF wird erstellt …' : 'Als PDF herunterladen'" :loading="planPdfBusy" outlined size="small" style="margin-right: 12px" @click="downloadPlanPdf" />
             <a :href="planSrc" target="_blank" rel="noopener noreferrer">{{ activePlanId ? 'Entwurf in neuem Fenster öffnen' : 'Vorlage in neuem Fenster öffnen' }}</a>
@@ -820,8 +900,8 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
             <p v-if="planNotice" class="help plan-notice" role="status">{{ planNotice }}</p>
             <iframe ref="planFrame" :key="`${activeDraftId}-${planVersions.active}-${boardVersion}`" :src="planSrc" :title="activePlanId ? 'Verlaufsplan, Entwurf' : 'Verlaufsplan, Vorlage'" scrolling="no" @load="resizePlanFrame" style="display: block; width: 100%; height: 0; margin-top: 12px; border: 1px solid #dce3dd"></iframe>
           </Panel>
-          <PhaseOverviewPanel :phases="overviewPhases" :custom="ownOverviewPhases !== null" :presentation-link="presentationLink" :set-presentation-link="changePresentationLink" :workspace-link="workspaceLink" :set-workspace-link="changeWorkspaceLink" :set-minutes="changeOverviewMinutes" :set-show-time="(index, value) => { const list = setOverviewShowTime(overviewPhases, index, value); if (list) saveOverviewPhases(list) }" :add-phase="() => saveOverviewPhases(addOverviewPhase(overviewPhases))" :move-phase="(from, to) => changeOverviewOrder(moveOverviewPhase(overviewPhases, from, to))" :remove-phase="index => changeOverviewOrder(removeOverviewPhase(overviewPhases, index))" @open="openPhaseOverview" @reset="resetOverviewPhases" />
-          <Panel header="Präsentationsboard" toggleable style="margin-top: 24px">
+          <PhaseOverviewPanel :phases="panelPhases" :set-field="changeOverviewField" :custom="ownOverviewPhases !== null" :set-minutes="changeOverviewMinutes" :set-show-time="(index, value) => { const list = setOverviewShowTime(overviewPhases, index, value); if (list) saveOverviewPhases(list) }" :set-show-countdown="(index, value) => { const list = setOverviewShowCountdown(overviewPhases, index, value); if (list) saveOverviewPhases(list) }" :add-phase="() => saveOverviewPhases(addOverviewPhase(overviewPhases))" :move-phase="(from, to) => changeOverviewOrder(moveOverviewPhase(overviewPhases, from, to))" :remove-phase="index => changeOverviewOrder(removeOverviewPhase(overviewPhases, index))" :past-draft-groups="pastOverviewDraftGroups" @copy="copyOverviewPhases" @open="openPhaseOverview" @reset="resetOverviewPhases" />
+          <Panel header="Präsentationsboard" toggleable collapsed style="margin-top: 8px">
             <div class="board-buttons">
               <Button label="Upload" outlined size="small" title="Seite für die Klasse: zwei SVG-Dateien hochladen, testen und zum Board schicken" @click="openPresentationPage('upload')" />
               <Button label="Board öffnen" size="small" title="Alle animierten Initialen für den Beamer, höchstens 8 pro Seite" @click="openPresentationPage('board')" />
@@ -829,25 +909,27 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
               <Button label="Beispielansicht" outlined size="small" title="So sieht das Board mit 23 hochgeladenen Buchstaben aus" @click="openPresentationPage('beispiel')" />
             </div>
           </Panel>
-          <ArbeitsauftragPanel :class-id="classIds[0] || ''" :lesson-title="draftTitle(visibleStoryMapping)" />
-          <InteraktivPanel />
+          <ArbeitsauftragPanel :class-id="classIds[0] || ''" :lesson-title="draftTitle(visibleStoryMapping)" :draft-id="activeDraftId" v-model:assigned="assignmentUrls" />
+          <InteraktivPanel v-model:assigned="interactiveUrls" />
           <DraftHistoryPanel :drafts="draftHistory" :active-id="activeDraftId" :busy="busy" :sync-label="syncLabel" :sync-error="syncState === 'error'" @open="openDraft" @delete="requestDeleteDraft" @resync="syncDrafts" />
           <Panel v-if="rawResponse" header="Antwort im Original" toggleable class="notes-panel"><label for="raw-response" class="sr-only">Vollständige Antwort bearbeiten</label><Textarea id="raw-response" v-model="rawResponse" rows="12" /></Panel>
           <Panel v-if="legacyDraft" header="Bisheriger vollständiger Entwurf" toggleable collapsed class="notes-panel"><p class="help">Dein Entwurf aus der vorherigen Ansicht bleibt hier erhalten.</p><label for="legacy-draft" class="sr-only">Bisherigen Entwurf bearbeiten</label><Textarea id="legacy-draft" v-model="legacyDraft" rows="12" /></Panel>
           
       </section>
-      <ReviewPanel v-model:selected="selectedPerspectives" v-model:expanded="expandedPerspectives" :reviews="reviews" :stale-ids="staleReviewIds" :can-review="canReview" :loading="busy && jobType === 'review'" :has-design="hasDesign" :ai-local="aiLocal" @submit="submit('review')" @update-review="(id, value) => { reviews[id] = value }" />
-      <p><a href="/material/unterricht-planen/Vorlage_Langform.docx" download="Vorlage_Langform.docx">Vorlage Langform (Word) herunterladen</a></p>
-      <p><RouterLink to="/stoffverteilungsplaene">Stoffverteilungspläne öffnen</RouterLink></p>
-      <Panel header="Verlaufspläne" toggleable collapsed class="choice-panel">
-        <nav class="lesson-plan-links" aria-label="Verlaufspläne">
-          <RouterLink :to="{ name: 'verlaufsplan-repraesentationsformen-von-zeichen' }">Repräsentationsformen von Zeichen</RouterLink>
-          <RouterLink to="/verlaufsplaene/3d-druck">3D Druck</RouterLink>
-          <RouterLink to="/verlaufsplaene/gesetz-der-geschlossenheit">Gesetz der Geschlossenheit</RouterLink>
-          <RouterLink to="/verlaufsplaene/kopierstempel-in-photoshop">Kopierstempel in Photoshop</RouterLink>
-        </nav>
+      <Panel header="Sonstiges" toggleable collapsed class="content-panel misc-panel">
+        <ReviewPanel v-model:selected="selectedPerspectives" v-model:expanded="expandedPerspectives" :reviews="reviews" :stale-ids="staleReviewIds" :can-review="canReview" :loading="busy && jobType === 'review'" :has-design="hasDesign" :ai-local="aiLocal" @submit="submit('review')" @update-review="(id, value) => { reviews[id] = value }" />
+        <p><a href="/material/unterricht-planen/Vorlage_Langform.docx" download="Vorlage_Langform.docx">Vorlage Langform (Word) herunterladen</a></p>
+        <p><RouterLink to="/stoffverteilungsplaene">Stoffverteilungspläne öffnen</RouterLink></p>
+        <Panel header="Verlaufspläne" toggleable collapsed class="choice-panel">
+          <nav class="lesson-plan-links" aria-label="Verlaufspläne">
+            <RouterLink :to="{ name: 'verlaufsplan-repraesentationsformen-von-zeichen' }">Repräsentationsformen von Zeichen</RouterLink>
+            <RouterLink to="/verlaufsplaene/3d-druck">3D Druck</RouterLink>
+            <RouterLink to="/verlaufsplaene/gesetz-der-geschlossenheit">Gesetz der Geschlossenheit</RouterLink>
+            <RouterLink to="/verlaufsplaene/kopierstempel-in-photoshop">Kopierstempel in Photoshop</RouterLink>
+          </nav>
+        </Panel>
+        <LearningTheoriesPanel v-model:selected="selectedTheoryIds" @open="document => { activeTheory = document; theoryDialogOpen = true }" />
       </Panel>
-      <LearningTheoriesPanel v-model:selected="selectedTheoryIds" @open="document => { activeTheory = document; theoryDialogOpen = true }" />
     </div>
     <GmtFortschritt v-model:visible="gmtDialogOpen" />
     <MaterialsDialog v-model:visible="materialsDialogOpen" :text="form.mediaMaterials" :documents="materialDocuments" @save="saveMaterials" />
@@ -873,6 +955,17 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync
 .page-header { padding: 22px 0 12px; }
 .page-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .page-title-row h1 { margin: 0; }
+/* Button nach Style-Kit (Outline-Variante): Primärfarbe für Rahmen und Schrift, ganz rechts im Kopf. */
+.header-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.page-title-row .new-draft-button { background: transparent; border-color: var(--school-primary); color: var(--school-primary); }
+.page-title-row .new-draft-button:not(:disabled):hover { background: color-mix(in srgb, var(--school-primary) 8%, transparent); border-color: var(--school-primary); color: var(--school-primary); }
+.page-title-row .new-draft-button:focus-visible { outline: 2px solid var(--school-primary); outline-offset: 2px; }
+/* Neuer Unterrichtsentwurf: gefüllt, damit er sich von den anderen Buttons abhebt */
+.page-title-row .new-draft-primary, .page-title-row .new-draft-primary:not(:disabled):hover { background: var(--school-primary); border-color: var(--school-primary); color: #fff; }
+.page-title-row .new-draft-primary:not(:disabled):hover { background: color-mix(in srgb, var(--school-primary) 85%, #000); }
+.lesson-heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.page-header p.lesson-subtitle { margin: 0; font-size: clamp(17px, 1.5vw, 21px); line-height: 1.35; color: #526166; }
+.page-title-row h1.lesson-title { font-size: clamp(20px, 1.8vw, 26px); letter-spacing: -.01em; line-height: 1.3; }
 .eyebrow { font-size: 11px; font-weight: 500; letter-spacing: .12em; color: #536c5a; margin: 0 0 10px; }
 h1 { font-size: clamp(30px, 3vw, 44px); font-weight: 500; letter-spacing: -.03em; margin: 0; }
 h2 { font-size: 23px; font-weight: 500; line-height: 1.3; margin: 0 0 12px; }
@@ -881,7 +974,7 @@ p { line-height: 1.6; }
 .page-header p:last-child { margin-bottom: 0; }
 .inactive-design { opacity: .48; }
 .builder-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
-.mapping-section { margin-top: 36px; }
+.mapping-section { margin-top: 8px; }
 .list-upload { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 16px; }
 .list-upload .help { margin: 0; }
 .board-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -892,6 +985,18 @@ p { line-height: 1.6; }
 .prerequisites { padding: 20px 16px; border: 1px solid #dce3d9; border-radius: 14px; background: #eef2eb; }
 .proposal { padding: 4px 0; }
 .choice-panel, .prompt-panel, .notes-panel { margin-top: 16px; }
+.content-panel { margin-bottom: 0; }
+.misc-panel { margin-top: 8px; }
+/* PrimeVue legt den Panel-Inhalt in ein Grid mit min-width: auto. Breite Inhalte (Storymapping-Board) würden die Seite
+   sonst aufweiten und das Board in eine Mess-Schleife bringen. Inhalt deshalb auf die verfügbare Breite begrenzen. */
+.builder-shell :deep(.p-panel-content-container) { grid-template-columns: minmax(0, 1fr); }
+.builder-shell :deep(.p-panel-content-wrapper) { min-width: 0; }
+/* Auf- und Zuklappen ist eine Aktion: Plus/Minus in der Primärfarbe des Style-Kits (wie in der Themenspalte des Style-Kits). */
+.builder-shell :deep(.p-panel-toggle-button.p-button) { color: var(--school-primary); }
+/* Plus/Minus links vor dem Titel; auf- und zugeklappt wird nur über diesen Button. */
+.builder-shell :deep(.p-panel-toggleable > .p-panel-header) { flex-direction: row-reverse; justify-content: flex-end; gap: 8px; }
+.builder-shell :deep(.p-panel-toggle-button.p-button:not(:disabled):hover) { color: var(--school-primary); background: color-mix(in srgb, var(--school-primary) 8%, transparent); }
+.builder-shell :deep(.p-panel-toggle-button.p-button:focus-visible) { outline: 2px solid var(--school-primary); outline-offset: 2px; }
 .lesson-plan-links { display: grid; gap: 12px; }
 .lesson-plan-links a { color: #202d32; line-height: 1.5; overflow-wrap: anywhere; text-underline-offset: 3px; }
 :deep(.p-panel-header) { padding: 14px; font-size: 16px; }

@@ -43,7 +43,7 @@ export function storyPdfData(map) {
   if (fourthActivity) fourthActivity.ownActivity = fourthActivity.ownActivity && fourthActivity.ownActivity !== 'Aktivität' ? `Festigung, Lernzielkontrolle\n${plain(fourthActivity.ownActivity)}` : 'Festigung, Lernzielkontrolle'
   const fifthActivity = columns.find(column => column.activityKey === activityKeys[4])
   if (fifthActivity) fifthActivity.ownActivity = fifthActivity.ownActivity && fifthActivity.ownActivity !== 'Aktivität' ? `Abschluss & Ausblick\n${plain(fifthActivity.ownActivity)}` : 'Abschluss & Ausblick'
-  return { title: plain(map.title), phases, columns }
+  return { title: plain(map.title), subtitle: plain(map.subtitle || ''), phases, columns }
 }
 export async function exportLessonStoryMapping(map) {
   const data = storyPdfData(map)
@@ -61,6 +61,13 @@ export async function exportLessonStoryMapping(map) {
   pdf.setFontSize(16)
   const title = pdf.splitTextToSize(data.title || 'Storymapping', 180)
   pdf.text(title, 15, 17)
+  let headingEnd = 17 + title.length * 7
+  if (data.subtitle) {
+    pdf.setFontSize(12)
+    const subtitle = pdf.splitTextToSize(data.subtitle, 180)
+    pdf.text(subtitle, 15, headingEnd - 1)
+    headingEnd += subtitle.length * 6
+  }
   const rows = []
   let activityKey = null, activityNumber = 0, taskNumber = 0
   for (const column of data.columns) {
@@ -77,6 +84,6 @@ export async function exportLessonStoryMapping(map) {
     if (column.ownTask != null) rows.push([{ colSpan: 2, content: `Task ${number} – ${plain(column.ownTask)}`, styles: { fontStyle: 'bold', fontSize: 11, cellPadding: { left: 0, right: 0, top: 6, bottom: 2 } } }])
     column.subtasks.forEach((text, index) => rows.push([{ content: `• Subtask ${number}.${index + 1}:`, styles: { fontStyle: 'bold', cellPadding: { left: 5, right: 1, top: 2, bottom: 2 } } }, { content: text.replace(/^\s*\d+(?:\.\d+)+\.?\s+/, ''), styles: { cellPadding: { left: 1, right: 0, top: 2, bottom: 2 } } }]))
   }
-  autoTable(pdf, { startY: 17 + title.length * 7, margin: { left: 15, right: 15, top: 15, bottom: 15 }, theme: 'plain', body: rows, columnStyles: { 0: { cellWidth: 35 }, 1: { cellWidth: 'auto' } }, styles: { font: 'Roboto', fontStyle: 'normal', fontSize: 10, textColor: [38, 38, 38], overflow: 'linebreak', cellPadding: 3 } })
+  autoTable(pdf, { startY: headingEnd, margin: { left: 15, right: 15, top: 15, bottom: 15 }, theme: 'plain', body: rows, columnStyles: { 0: { cellWidth: 35 }, 1: { cellWidth: 'auto' } }, styles: { font: 'Roboto', fontStyle: 'normal', fontSize: 10, textColor: [38, 38, 38], overflow: 'linebreak', cellPadding: 3 } })
   pdf.save('Storymapping.pdf')
 }

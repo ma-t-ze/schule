@@ -48,3 +48,21 @@ test('all three card types can be added and deleted, including the last card of 
   map = addStoryCard(map, { kind: 'phase' }, { name: 'Neue Phase', minutes: 5, text: 'Als Schüler will ich beginnen.' })
   assert.equal(roundTrip(map).phases.length, 1)
 })
+
+test('Titel und Untertitel werden getrennt gelesen und gespeichert', async () => {
+  const { parseStoryMapping } = await import('./storyMapping.js')
+  const { serializeStoryMapping } = await import('./storyMappingEditor.js')
+  const base = '# Boolesche Operationen\n\n| Aktivität | Einleitung | Hauptteil | Schluss |\n|---|---|---|---|\n| Tasks | 1. Start | 2. Arbeit | 3. Ende |'
+  const map = parseStoryMapping(base)
+  assert.equal(map.subtitle, '')
+  const withSubtitle = parseStoryMapping(serializeStoryMapping({ ...map, subtitle: 'Formen kombinieren' }))
+  assert.equal(withSubtitle.title, 'Boolesche Operationen')
+  assert.equal(withSubtitle.subtitle, 'Formen kombinieren')
+  assert(!withSubtitle.summary.some(line => line.includes('Formen kombinieren')))
+  const renamed = parseStoryMapping(serializeStoryMapping({ ...withSubtitle, title: 'Neuer Titel' }))
+  assert.equal(renamed.title, 'Neuer Titel')
+  assert.equal(renamed.subtitle, 'Formen kombinieren')
+  const removed = parseStoryMapping(serializeStoryMapping({ ...renamed, subtitle: '' }))
+  assert.equal(removed.subtitle, '')
+  assert.equal(removed.title, 'Neuer Titel')
+})

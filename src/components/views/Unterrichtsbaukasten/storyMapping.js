@@ -102,8 +102,10 @@ export function parseStoryMapping(source) {
     }
   }
   const heading = lines.slice(0, headerIndex).find(line => /^#\s+/.test(line))
-  const summary = lines.slice(0, headerIndex).filter(line => line.trim() && line !== heading)
-  return { title: heading ? heading.replace(/^#\s+/, '') : 'Storymapping', summary, phases, extraRows, remainder: lines.slice(end).join('\n').trim() }
+  // Untertitel der Stunde: erste Überschrift der zweiten Ebene (## …) vor der Tabelle
+  const subheading = lines.slice(0, headerIndex).find(line => /^##\s+/.test(line))
+  const summary = lines.slice(0, headerIndex).filter(line => line.trim() && line !== heading && line !== subheading)
+  return { title: heading ? heading.replace(/^#\s+/, '') : 'Storymapping', subtitle: subheading ? subheading.replace(/^##\s+/, '').trim() : '', summary, phases, extraRows, remainder: lines.slice(end).join('\n').trim() }
 }
 
 export function storyMappingGrid(map) {

@@ -25,6 +25,30 @@ export default [
     meta: { requiresAuth: true }
   },
   {
+    path: '/3bkgd1-1-met/figma-entdecken',
+    name: 'met-figma-entdecken',
+    component: () => import('@/components/views/BKGD1MET/FigmaEntdecken.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/3bkgd1-1-met/boolesche-operationen',
+    name: 'met-boolesche-operationen',
+    component: () => import('@/components/views/BKGD1MET/BoolescheOperationen.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/3bkgd1-1-met/boolesche-operationen-farbe',
+    name: 'met-boolesche-operationen-farbe',
+    component: () => import('@/components/views/BKGD1MET/BoolescheOperationenFarbe.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/3bkgd1-1-met/fliesen-in-figma',
+    name: 'met-fliesen-in-figma',
+    component: () => import('@/components/views/BKGD1MET/FliesenInFigma.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/medientechnik',
     name: 'medientechnik',
     component: () => import('@/components/views/Medientechnik/MedientechnikPage.vue'),

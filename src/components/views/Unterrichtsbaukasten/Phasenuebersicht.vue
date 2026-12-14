@@ -1,25 +1,16 @@
 <script setup>
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { PhCheck, PhFigmaLogo, PhClock, PhArrowsIn, PhDeviceMobile, PhEye, PhPresentation, PhEyeSlash, PhPause, PhPlay } from '@phosphor-icons/vue'
+import { PhCheck, PhClock, PhDeviceMobile, PhEye, PhEyeSlash, PhPause, PhPlay } from '@phosphor-icons/vue'
 import { useRoute } from 'vue-router'
 import PhaseTextEditor from './PhaseTextEditor.vue'
-import { isFigmaEmbed } from './presentationLink.js'
+import { paletteFor } from './phaseOverviewList.js'
 
 // Zwei Ansichten: Admin (Texte und Dauer bearbeitbar) und Präsentation (nur anzeigen und Timer bedienen)
 const route = useRoute()
 const presenting = computed(() => route.query.ansicht === 'praesentation')
 
-// Deutlich unterscheidbare Phasenfarben, jeweils mit ausreichendem Kontrast zu weißer Schrift.
-// Farbbogen über die Stunde: Anfang und Schluss hell, Mitte kräftig. ink = Schriftfarbe mit ausreichendem Kontrast.
-const palette = [
-  { bg: '#9ed2c6', ink: '#12332d' }, // Seegrün, hell
-  { bg: '#2f8a7c', ink: '#ffffff' }, // Petrol
-  { bg: '#2b4c8c', ink: '#ffffff' }, // Tiefblau, am kräftigsten
-  { bg: '#b23a63', ink: '#ffffff' }, // Himbeere
-  { bg: '#f3b784', ink: '#4a2a12' } // Aprikose, hell
-]
 const STORAGE_KEY = 'school-phase-overview-v1'
-// Eigene Texte des Phasenscreens; sie werden nur hier gespeichert und ändern das Storymapping nicht.
+// Eigene Texte des Phasenscreens; sie werden nur hier gespeichert. Die Phasenübersicht ist vom Storymapping getrennt.
 const TEXTS_KEY = 'school-phase-overview-texts-v1'
 const CURRENT_KEY = 'school-phase-overview-current-v1'
 
@@ -27,16 +18,13 @@ const state = ref({ draftId: '', phases: [] })
 // { [draftId]: { [Phasennummer]: { heading?, label?, text? } } }
 // label: eigener Text der kleinen Vorschau oben; ohne eigenen Text wird die Überschrift angezeigt.
 const ownTexts = ref({})
-// Anzeige: eigener Text des Phasenscreens, sonst der Text aus dem Storymapping
+// Anzeige: eigener Text des Phasenscreens, sonst der Text aus der Phasenliste
 const phases = computed(() => (state.value.phases || []).map((item, index) => ({ ...item, ...ownTexts.value[state.value.draftId]?.[index] })))
 const complete = computed(() => phases.value.length > 0 && phases.value.every(phase => phase.minutes > 0))
 const current = ref(0)
 const phase = computed(() => phases.value[current.value])
-// Phasen werden über den Farbbogen verteilt: erste Phase hell, mittlere kräftig, letzte hell
-const paletteOf = index => {
-  const count = phases.value.length
-  return palette[count > 1 ? Math.round((index * (palette.length - 1)) / (count - 1)) : 2]
-}
+// Jede Phase hat ihre feste Farbe; sie bleibt beim Löschen und Verschieben erhalten
+const paletteOf = index => paletteFor(phases.value[index], index)
 const colorOf = index => paletteOf(index).bg
 const inkOf = index => paletteOf(index).ink
 const labelOf = item => item.label ?? item.heading
@@ -62,78 +50,6 @@ function togglePhones() {
     phonesTimer = setTimeout(() => { phonesState.value = 'done' }, 1500)
   } else phonesState.value = 'open'
 }
-
-// Figma-Präsentation: bildschirmfüllend; nach dem ersten Öffnen bleibt der iframe geladen, damit Minimieren die Folienposition behält.
-// Ohne eigenen Link aus dem Unterrichtsbaukasten bleibt die bisherige Präsentation.
-const DEFAULT_PRESENTATION_URL = 'https://embed.figma.com/proto/NYB9Ik4q7y072VLaMjUBZ9/05_3TGG1_GMT_Gestaltgesetze?node-id=6241-437&scaling=contain&footer=false&hotspot-hints=false&device-frame=false&viewport-controls=false&embed-host=share'
-// Zwei Ansichten mit demselben iframe: 'full' (ganzes Fenster) oder 'stage' (im großen Phasenfeld).
-// Es wird nur die Position geändert, nicht der iframe verschoben, damit Figma nicht neu lädt.
-const presentationUrl = computed(() => state.value.presentationUrl || DEFAULT_PRESENTATION_URL)
-// Figma-Arbeitsfläche (Taste D) direkt im Bearbeitungsmodus in einem eigenen Tab öffnen;
-// Figma erlaubt das Bearbeiten nicht im iframe. Derselbe Tab wird wiederverwendet.
-const workspaceUrl = computed(() => state.value.workspaceUrl || '')
-function openWorkspace() {
-  if (workspaceUrl.value) window.open(workspaceUrl.value, 'unterricht-figma-arbeitsflaeche')
-}
-// Figmas Bedienleisten werden abgeschnitten; andere Seiten werden ganz gezeigt
-const presentationIsFigma = computed(() => isFigmaEmbed(presentationUrl.value))
-const presentationMode = ref(null)
-const presentationOpen = computed(() => presentationMode.value !== null)
-const presentationLoaded = ref(false)
-const stagePresentationButton = ref(null)
-const minimizeButton = ref(null)
-const stageEl = ref(null)
-const stageRect = ref(null)
-let stageObserver
-let openedFrom = null
-function measureStage() {
-  const rect = stageEl.value?.getBoundingClientRect()
-  stageRect.value = rect ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height } : null
-}
-// Präsentation direkt im Vollbildmodus des Browsers öffnen (muss im Klick selbst angefordert werden)
-const presentationEl = ref(null)
-function openPresentation(mode = 'full', origin = stagePresentationButton) {
-  openedFrom = origin
-  presentationLoaded.value = true
-  presentationMode.value = mode === 'stage' && stageEl.value ? 'stage' : 'full'
-  if (presentationMode.value === 'full' && presentationEl.value) {
-    const element = presentationEl.value
-    element.style.display = ''
-    const request = element.requestFullscreen?.() ?? element.webkitRequestFullscreen?.()
-    // Ohne Vollbild-Erlaubnis bleibt die fensterfüllende Ansicht
-    request?.catch?.(() => {})
-  }
-  if (presentationMode.value === 'stage') {
-    measureStage()
-    stageObserver?.disconnect()
-    stageObserver = new ResizeObserver(measureStage)
-    stageObserver.observe(stageEl.value)
-  }
-  nextTick(() => minimizeButton.value?.focus())
-}
-function minimizePresentation() {
-  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
-  else if (document.webkitFullscreenElement) document.webkitExitFullscreen?.()
-  presentationMode.value = null
-  stageObserver?.disconnect()
-  nextTick(() => openedFrom?.value?.focus())
-}
-// Vollbild per Esc oder Browser verlassen: Präsentation schließen
-function onFullscreenChange() {
-  if (!document.fullscreenElement && !document.webkitFullscreenElement && presentationMode.value === 'full') minimizePresentation()
-}
-function onViewportChange() { if (presentationMode.value === 'stage') measureStage() }
-// Phasenwechsel kann die Lage des Phasenfelds verschieben
-watch(current, () => { if (presentationMode.value === 'stage') nextTick(measureStage) })
-// Rand, in dem die Phasenfarbe um die Präsentation sichtbar bleibt
-const STAGE_INSET = 24
-const presentationStyle = computed(() => presentationMode.value === 'stage' && stageRect.value
-  ? (() => {
-      // Bildfüllend über den Phasenspalten; der Rand zeigt die Farbe der aktuellen Phase
-      const { top, left, width, height } = stageRect.value
-      return { top: `${top}px`, left: `${left}px`, width: `${width}px`, height: `${height}px`, right: 'auto', bottom: 'auto', borderWidth: `${STAGE_INSET}px`, borderColor: colorOf(current.value) }
-    })()
-  : {})
 
 // Stundenthema und Untertitel in der Kopfzeile: je Entwurf gespeichert wie die eigenen Texte
 const topic = computed(() => ownTexts.value[state.value.draftId]?.topic || '')
@@ -205,14 +121,6 @@ watch(current, () => closeDuration())
 watch([current, phases], () => nextTick(fitLabel), { flush: 'post' })
 
 function onKey(event) {
-  if (presentationOpen.value && event.key === 'Escape') { minimizePresentation(); return }
-  // Tastenkürzel: P öffnet die Präsentation, S schließt sie, D öffnet die Figma-Arbeitsfläche (nicht beim Tippen in Eingabefeldern)
-  const plainKey = !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest?.('input, textarea, [contenteditable="true"]')
-  if (plainKey && event.key.toLowerCase() === 's' && presentationOpen.value) { minimizePresentation(); event.preventDefault(); return }
-  if (plainKey && event.key.toLowerCase() === 'd' && workspaceUrl.value) { openWorkspace(); event.preventDefault(); return }
-  if (plainKey && event.key.toLowerCase() === 'p' && !presentationOpen.value && phases.value.length) { openPresentation('full', stagePresentationButton); event.preventDefault(); return }
-  // Im ganzen Fenster steuern die Tasten nur die Präsentation; im Phasenfeld bleiben Phasen und Timer bedienbar.
-  if (presentationMode.value === 'full') return
   if (event.target.closest?.('input, textarea, [contenteditable="true"], [role="slider"]')) return
   if (event.key === 'ArrowRight' || event.key === 'PageDown') { go(current.value + 1); event.preventDefault() }
   if (event.key === 'ArrowLeft' || event.key === 'PageUp') { go(current.value - 1); event.preventDefault() }
@@ -230,14 +138,20 @@ const running = ref(false)
 const startedAt = ref(0)
 const elapsedBefore = ref(0)
 let ticker
-// Flüssige Bewegung: Position bei jedem Bildschirm-Frame als CSS-Variable setzen, ohne Vue neu rendern zu lassen
-const rootEl = ref(null)
+// Fortschritt direkt an den beiden Balken setzen (nicht an der ganzen Seite), ohne Vue neu rendern zu lassen.
+// In 2000 Stufen gerundet: höchstens ein Pixel pro Schritt, statt bei jedem Bildschirm-Frame neu zu zeichnen.
+const PROGRESS_STEPS = 2000
+const timeFill = ref(null)
+const capsuleProgress = ref(null)
 let frameId = 0
-let lastP = -1
 function frame() {
   const live = elapsedBefore.value + (running.value ? Date.now() - startedAt.value : 0)
   const p = phaseMs.value ? Math.min(1, live / phaseMs.value) : 0
-  if (p !== lastP && rootEl.value) { rootEl.value.style.setProperty('--p', p); lastP = p }
+  const step = Math.round(p * PROGRESS_STEPS) / PROGRESS_STEPS
+  for (const element of [timeFill.value, capsuleProgress.value].flat()) {
+    // Neu eingeblendete Balken bekommen den aktuellen Stand sofort
+    if (element && element.progress !== step) { element.style.setProperty('--p', step); element.progress = step }
+  }
   frameId = requestAnimationFrame(frame)
 }
 const elapsed = computed(() => elapsedBefore.value + (running.value ? now.value - startedAt.value : 0))
@@ -249,9 +163,8 @@ const remainingClock = computed(() => {
   const seconds = Math.ceil(remainingMs.value / 1000)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 })
-// Timer nur in Phase 2 und Phase 4 (Index 1 und 3), unabhängig von den Titeln
-const TIMER_PHASES = [1, 3]
-const hasTimer = computed(() => Boolean(phase.value) && TIMER_PHASES.includes(current.value))
+// Countdown nur in Phasen, bei denen in der Phasenübersicht „Countdown anzeigen“ angehakt ist
+const hasTimer = computed(() => phase.value?.showCountdown === true)
 // Textfeld in jeder Phase, direkt unter Titel und Zeit
 const hasText = computed(() => Boolean(phase.value))
 // Letzte Minute: dezente Warnung in der Timer-Kapsel
@@ -263,6 +176,8 @@ function toggleTimer() {
   else { startedAt.value = Date.now(); now.value = startedAt.value; running.value = true }
 }
 function resetTimer() { running.value = false; elapsedBefore.value = 0 }
+// Countdown in der Phasenübersicht abgewählt: laufenden Timer beenden
+watch(hasTimer, value => { if (!value) resetTimer() })
 
 // Zeitbalken am unteren Rand der aktiven Phase: wächst mit der Zeit und lässt sich verschieben.
 // Ein laufender Timer läuft von der neuen Position weiter.
@@ -321,14 +236,10 @@ function onStorage(event) {
 onMounted(() => {
   // Seite als feste Bildschirmansicht: Scrollen des Dokuments sperren
   document.documentElement.style.overflow = 'hidden'
-  document.addEventListener('fullscreenchange', onFullscreenChange)
-  document.addEventListener('webkitfullscreenchange', onFullscreenChange)
   window.addEventListener('storage', onStorage)
   window.addEventListener('resize', fitLabel)
   window.addEventListener('resize', fitTopic)
   nextTick(fitTopic)
-  window.addEventListener('resize', onViewportChange)
-  window.addEventListener('scroll', onViewportChange, { passive: true })
   document.addEventListener('pointerdown', onOutsidePointer)
   try { state.value = JSON.parse(localStorage.getItem(STORAGE_KEY)) || state.value } catch { /* Leer starten. */ }
   try { ownTexts.value = JSON.parse(localStorage.getItem(TEXTS_KEY)) || {} } catch { /* Ohne eigene Texte starten. */ }
@@ -351,14 +262,9 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   document.documentElement.style.overflow = ''
-  document.removeEventListener('fullscreenchange', onFullscreenChange)
-  document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
   window.removeEventListener('storage', onStorage)
   window.removeEventListener('resize', fitLabel)
   window.removeEventListener('resize', fitTopic)
-  window.removeEventListener('resize', onViewportChange)
-  window.removeEventListener('scroll', onViewportChange)
-  stageObserver?.disconnect()
   channel?.close()
   window.removeEventListener('keydown', onKey)
   clearInterval(ticker)
@@ -369,7 +275,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main ref="rootEl" class="overview">
+  <main class="overview">
     <header class="top">
       <h1 class="sr-only">Phasenüberblick</h1>
       <!-- Stundenthema und Untertitel links, Handy-Erinnerung am rechten Rand -->
@@ -417,7 +323,7 @@ onBeforeUnmount(() => {
 
     <template v-else>
       <!-- Fortschrittsleiste: erledigt · jetzt · kommt noch -->
-      <nav ref="stageEl" class="timeline" aria-label="Ablauf der Unterrichtsphasen">
+      <nav class="timeline" aria-label="Ablauf der Unterrichtsphasen">
         <template v-for="(item, index) in phases" :key="index">
           <!-- Aktive Phase: Vorschautext direkt bearbeitbar, unabhängig von der großen Überschrift -->
           <div
@@ -459,7 +365,7 @@ onBeforeUnmount(() => {
               </PhaseTextEditor>
             <!-- Unterer Bereich der aktiven Phase: Timer links, Dauer und Präsentation rechts -->
             <div class="segment-bottom">
-                <!-- Timer-Kapsel direkt in der Phase, nur in Phase 2 und 4 -->
+                <!-- Timer-Kapsel direkt in der Phase, nur wenn „Countdown anzeigen“ angehakt ist -->
                 <div
                   v-if="phase.minutes && hasTimer"
                   class="timer-capsule"
@@ -490,7 +396,7 @@ onBeforeUnmount(() => {
                   >
                     <PhEye v-if="timeVisible" :size="20" weight="bold" /><PhEyeSlash v-else :size="20" weight="bold" />
                   </button>
-                  <span v-if="elapsed > 0" class="capsule-progress" aria-hidden="true" />
+                  <span v-if="elapsed > 0" ref="capsuleProgress" class="capsule-progress" aria-hidden="true" />
                 </div>
                 <div class="tools"><!-- Dauer und Präsentation direkt in der aktiven Phase -->
                   <!-- Dauer hinter Uhr-Symbol -->
@@ -521,26 +427,6 @@ onBeforeUnmount(() => {
                       <PhClock :size="22" weight="bold" />
                     </button>
                   </div>
-                  <button
-                    v-if="workspaceUrl"
-                    type="button"
-                    class="clock"
-                    aria-label="Figma-Arbeitsfläche zum Bearbeiten in einem eigenen Tab öffnen"
-                    title="Figma-Arbeitsfläche öffnen (D)"
-                    @click="openWorkspace"
-                  >
-                    <PhFigmaLogo :size="22" weight="bold" />
-                  </button>
-                  <button
-                    ref="stagePresentationButton"
-                    type="button"
-                    class="clock"
-                    aria-label="Präsentation in dieser Phase öffnen"
-                    title="Präsentation öffnen (P)"
-                    @click="openPresentation('full', stagePresentationButton)"
-                  >
-                    <PhPresentation :size="22" weight="bold" />
-                  </button>
                 </div>
             </div>
             <div
@@ -560,7 +446,7 @@ onBeforeUnmount(() => {
               @pointerup="endDrag"
               @pointercancel="endDrag"
               @keydown="onTrackKey"
-            ><span class="time-fill" /></div>
+            ><span ref="timeFill" class="time-fill" /></div>
           </div>
           <button
             v-else
@@ -585,32 +471,6 @@ onBeforeUnmount(() => {
       <p class="sr-only" aria-live="polite">{{ announcement }}</p>
     </template>
 
-    <!-- Figma-Präsentation -->
-    <div
-      v-show="presentationOpen"
-      ref="presentationEl"
-      class="presentation"
-      :class="{ 'in-stage': presentationMode === 'stage' }"
-      :style="presentationStyle"
-      role="dialog"
-      :aria-modal="presentationMode === 'full'"
-      aria-label="Präsentation"
-    >
-      <div class="presentation-bar" :style="{ background: colorOf(current) }">
-        <button
-          ref="minimizeButton"
-          type="button"
-          class="icon-button"
-          aria-label="Präsentation minimieren"
-          title="Präsentation schließen (S oder Esc)"
-          @click="minimizePresentation"
-        >
-          <PhArrowsIn :size="22" weight="bold" />
-        </button>
-      </div>
-      <!-- Figmas Vollbild-Symbol oben rechts und Seitenzähler unten mittig liegen außerhalb des sichtbaren Ausschnitts -->
-      <div class="presentation-viewport"><iframe v-if="presentationLoaded" class="presentation-frame" :class="{ figma: presentationIsFigma }" :src="presentationUrl" title="Präsentation" allowfullscreen /></div>
-    </div>
   </main>
 </template>
 
@@ -664,13 +524,6 @@ h1 { margin: 0; font-size: clamp(22px, 2.2vw, 30px); letter-spacing: -0.01em; }
 .phones.done .phones-icon { color: #9aa0a6; }
 
 /* Präsentation: füllt den ganzen Bildschirm, oben nur die Minimieren-Leiste */
-.presentation { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: #1e1e1e; }
-.presentation-bar { flex: none; display: flex; align-items: center; gap: 12px; padding: 6px 8px; transition: background-color 0.4s; }
-.presentation.in-stage { box-sizing: border-box; border-style: solid; border-radius: 4px; overflow: hidden; z-index: 50; transition: border-color 0.4s; }
-.presentation.in-stage .presentation-bar { justify-content: flex-end; }
-.presentation-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
-.presentation-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
-.presentation-frame.figma { top: -48px; height: calc(100% + 104px); }
 .empty { color: var(--muted); font-size: 18px; }
 
 /* Fortschrittsleiste */

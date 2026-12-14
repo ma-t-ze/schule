@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bézier-Kurven · Interaktiv</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #f6f6f5; color: #202d32; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  .card { padding: 20px; border: 1px solid #e2e4e3; border-radius: 18px; background: #fff; }
+  svg { display: block; width: 100%; height: auto; border-radius: 6px; background: #fafafa; touch-action: none; user-select: none; }
+  .grid line { stroke: #e9eaea; stroke-width: 1; }
+  .curve { fill: none; stroke: #3b73e0; stroke-width: 9; stroke-linecap: round; }
+  .handle-line { stroke: #d7803c; stroke-width: 3; }
+  .dashed { stroke: #8f8f8f; stroke-width: 2.5; stroke-dasharray: 10 8; }
+  .green-line { stroke: #3f9270; stroke-width: 3; fill: none; }
+  .tangent { stroke: #8f4fcc; stroke-width: 4; }
+  .green-dot { fill: #3f9270; stroke: #fff; stroke-width: 2; }
+  .purple-dot { fill: #8f4fcc; stroke: #fff; stroke-width: 2; }
+  .curve-dot { fill: #3b73e0; stroke: #fff; stroke-width: 3; }
+  .point { cursor: grab; outline: none; }
+  .point:active { cursor: grabbing; }
+  .point .hit { fill: transparent; }
+  .point.anchor .shape { fill: #3b73e0; stroke: #fff; stroke-width: 2; }
+  .point.handle .shape { fill: #d7803c; stroke: #fff; stroke-width: 2; }
+  .point:focus-visible .shape, .point.dragging .shape { stroke: #202d32; stroke-width: 3; }
+  .label { font-size: 30px; fill: #111; text-anchor: middle; pointer-events: none; }
+  .construction.hidden { display: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 14px 0 0; padding: 0 0 16px; border-bottom: 1px solid #e2e4e3; color: #4a5559; font-size: 15px; list-style: none; }
+  .legend li { display: flex; align-items: center; gap: 7px; }
+  .sw { display: inline-block; width: 13px; height: 13px; }
+  .sw.anchor { background: #3b73e0; }
+  .sw.handle { background: #d7803c; border-radius: 50%; }
+  .sw.green { background: #3f9270; border-radius: 50%; }
+  .sw.tangent { width: 18px; height: 3px; background: #8f4fcc; }
+  .toggle { display: flex; align-items: center; gap: 12px; margin: 18px 0; font-size: 17px; cursor: pointer; }
+  .toggle input { width: 22px; height: 22px; margin: 0; accent-color: #202d32; cursor: pointer; }
+  .slider-row { display: flex; justify-content: space-between; align-items: baseline; color: #4a5559; font-size: 15px; }
+  .slider-row output { color: #202d32; font-weight: 700; font-size: 17px; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; margin: 12px 0 14px; accent-color: #3b73e0; cursor: pointer; }
+  .reset { display: flex; justify-content: center; align-items: center; gap: 8px; width: 100%; padding: 11px; border: 1px solid #cfd3d2; border-radius: 999px; background: #fff; color: #202d32; font: inherit; font-size: 16px; cursor: pointer; }
+  .reset svg { width: 18px; height: 18px; background: none; border-radius: 0; }
+  .reset:hover { background: #f3f4f4; }
+  .reset:focus-visible, input:focus-visible { outline: 2px solid #3b73e0; outline-offset: 2px; }
+  .hint { margin: 10px 0 0; color: #6a7478; font-size: 14px; }
+  .text { margin-top: 20px; padding: 4px 22px 18px; border: 1px solid #e2e4e3; border-radius: 18px; background: #fff; font-size: 16px; line-height: 1.6; }
+  .text h2 { margin: 16px 0 6px; font-size: 20px; }
+  .text p { margin: 0 0 10px; }
+  .text ul { margin: 0 0 10px; padding-left: 20px; }
+  .text li { margin-bottom: 4px; }
+  .text strong.anchor { color: #2d5fc4; }
+  .text strong.handle { color: #b8641f; }
+  .text strong.green { color: #2f7a5b; }
+  .text strong.tangent { color: #7a3db5; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card" aria-label="Interaktive Bézier-Kurve">
+    <svg id="stage" viewBox="0 0 1000 700" role="img" aria-label="Kubische Bézier-Kurve mit verschiebbaren Anker- und Griffpunkten">
+      <g class="grid" id="grid"></g>
+      <g class="construction" id="construction">
+        <line class="dashed" id="l12" />
+        <polyline class="green-line" id="greenLines" />
+        <line class="tangent" id="tangent" />
+      </g>
+      <line class="handle-line" id="l01" />
+      <line class="handle-line" id="l23" />
+      <path class="curve" id="curve" />
+      <g class="construction" id="constructionDots">
+        <circle class="green-dot" r="10" id="q0" /><circle class="green-dot" r="10" id="q1" /><circle class="green-dot" r="10" id="q2" />
+        <circle class="purple-dot" r="10" id="r0" /><circle class="purple-dot" r="10" id="r1" />
+      </g>
+      <circle class="curve-dot" r="13" id="b" />
+      <g id="points"></g>
+    </svg>
+    <ul class="legend">
+      <li><span class="sw anchor"></span>Ankerpunkte</li>
+      <li><span class="sw handle"></span>Griffpunkte</li>
+      <li class="construction-legend"><span class="sw green"></span>Zwischenpunkte</li>
+      <li class="construction-legend"><span class="sw tangent"></span>Tangente</li>
+    </ul>
+    <label class="toggle"><input type="checkbox" id="showConstruction" checked> Mathematische Konstruktion anzeigen</label>
+    <div class="slider-row"><label for="t">Position auf der Kurve</label><output id="tValue" for="t">t = 0.50</output></div>
+    <input type="range" id="t" min="0" max="1" step="0.01" value="0.5">
+    <button type="button" class="reset" id="reset"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="background:none"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Zurücksetzen</button>
+    <p class="hint">Ziehe die Punkte P0 bis P3 mit der Maus oder dem Finger. Mit der Tastatur: Punkt mit Tab wählen, mit den Pfeiltasten verschieben.</p>
+  </section>
+
+  <section class="text" aria-labelledby="text-heading">
+    <h2 id="text-heading">Was ist eine Bézier-Kurve?</h2>
+    <p>Eine Bézier-Kurve ist eine glatte Kurve, die durch wenige Punkte festgelegt wird. Grafikprogramme wie Figma, Illustrator oder InDesign speichern jeden gebogenen Pfad und jede Schrift als Bézier-Kurven. Deshalb lassen sich Vektorgrafiken ohne Qualitätsverlust beliebig vergrößern.</p>
+    <ul>
+      <li><strong class="anchor">Ankerpunkte (P0, P3)</strong>: Hier beginnt und endet die Kurve. Die Kurve geht immer genau durch diese Punkte.</li>
+      <li><strong class="handle">Griffpunkte (P1, P2)</strong>: Sie ziehen die Kurve wie Magnete in ihre Richtung, ohne selbst auf der Kurve zu liegen. Die orange Linie zeigt die Richtung, in der die Kurve den Ankerpunkt verlässt. Je weiter ein Griffpunkt entfernt ist, desto stärker biegt sich die Kurve.</li>
+    </ul>
+    <h2>Wie entsteht die Kurve?</h2>
+    <p>Der Regler <em>t</em> läuft von 0 (Anfang) bis 1 (Ende). Für jeden Wert von <em>t</em> wird der Punkt auf der Kurve in drei Schritten bestimmt:</p>
+    <ul>
+      <li>Auf jeder der drei Verbindungslinien P0–P1, P1–P2 und P2–P3 liegt ein <strong class="green">Zwischenpunkt</strong>, jeweils beim gleichen Anteil <em>t</em> der Strecke.</li>
+      <li>Diese drei Zwischenpunkte werden verbunden. Auf den beiden neuen Linien liegen wieder zwei Punkte beim Anteil <em>t</em>. Ihre Verbindung ist die <strong class="tangent">Tangente</strong>.</li>
+      <li>Auf der Tangente liegt beim Anteil <em>t</em> der <strong class="anchor">blaue Punkt</strong>. Er liegt genau auf der Kurve. Die Tangente berührt die Kurve dort und zeigt die Richtung, in die sie gerade läuft.</li>
+    </ul>
+    <p>Bewegt man <em>t</em> von 0 bis 1, zeichnet der blaue Punkt die ganze Kurve. Dieses Verfahren heißt nach seinem Erfinder <strong>De-Casteljau-Algorithmus</strong>. Pierre Bézier hat die Kurven in den 1960er-Jahren beim Autohersteller Renault bekannt gemacht, um Karosserien am Computer zu gestalten.</p>
+  </section>
+</main>
+<script>
+  const W = 1000, H = 700, M = 20
+  const START = [{ x: 150, y: 560 }, { x: 310, y: 170 }, { x: 690, y: 170 }, { x: 850, y: 560 }]
+  let pts = START.map(p => ({ ...p }))
+  const $ = id => document.getElementById(id)
+  const NS = 'http://www.w3.org/2000/svg'
+  const el = (tag, attrs, parent) => { const node = document.createElementNS(NS, tag); for (const k in attrs) node.setAttribute(k, attrs[k]); parent?.appendChild(node); return node }
+
+  // Raster
+  for (let x = 0; x <= W; x += 50) el('line', { x1: x, y1: 0, x2: x, y2: H }, $('grid'))
+  for (let y = 0; y <= H; y += 50) el('line', { x1: 0, y1: y, x2: W, y2: y }, $('grid'))
+
+  // Verschiebbare Punkte: P0 und P3 als Quadrate (Anker), P1 und P2 als Kreise (Griffe)
+  const nodes = pts.map((_, i) => {
+    const anchor = i === 0 || i === 3
+    const g = el('g', { class: `point ${anchor ? 'anchor' : 'handle'}`, tabindex: 0, role: 'slider', 'aria-label': `P${i} ${anchor ? 'Ankerpunkt' : 'Griffpunkt'} verschieben` }, $('points'))
+    el('circle', { class: 'hit', r: 34 }, g)
+    if (anchor) el('rect', { class: 'shape', x: -15, y: -15, width: 30, height: 30 }, g)
+    else el('circle', { class: 'shape', r: 20 }, g)
+    const label = el('text', { class: 'label' }, g); label.textContent = `P${i}`
+    return { g, label, index: i }
+  })
+
+  const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })
+  const set = (id, a, b) => { const n = $(id); n.setAttribute('x1', a.x); n.setAttribute('y1', a.y); n.setAttribute('x2', b.x); n.setAttribute('y2', b.y) }
+  const dot = (id, p) => { $(id).setAttribute('cx', p.x); $(id).setAttribute('cy', p.y) }
+
+  function draw() {
+    const t = Number($('t').value)
+    const [p0, p1, p2, p3] = pts
+    $('curve').setAttribute('d', `M${p0.x} ${p0.y} C${p1.x} ${p1.y} ${p2.x} ${p2.y} ${p3.x} ${p3.y}`)
+    set('l01', p0, p1); set('l23', p2, p3); set('l12', p1, p2)
+    const q0 = lerp(p0, p1, t), q1 = lerp(p1, p2, t), q2 = lerp(p2, p3, t)
+    const r0 = lerp(q0, q1, t), r1 = lerp(q1, q2, t)
+    const b = lerp(r0, r1, t)
+    $('greenLines').setAttribute('points', `${q0.x},${q0.y} ${q1.x},${q1.y} ${q2.x},${q2.y}`)
+    set('tangent', r0, r1)
+    dot('q0', q0); dot('q1', q1); dot('q2', q2); dot('r0', r0); dot('r1', r1); dot('b', b)
+    nodes.forEach(({ g, label, index }) => {
+      const p = pts[index]
+      g.setAttribute('transform', `translate(${p.x} ${p.y})`)
+      // Beschriftung von der Kurvenmitte weg nach außen
+      const above = index === 1 || index === 2 ? p.y < (p0.y + p3.y) / 2 + 1 : p.y < (p1.y + p2.y) / 2
+      label.setAttribute('y', above ? -36 : 60)
+      g.setAttribute('aria-valuetext', `x ${Math.round(p.x)}, y ${Math.round(p.y)}`)
+    })
+    $('tValue').textContent = `t = ${t.toFixed(2)}`
+  }
+
+  // Ziehen mit Maus, Stift oder Finger
+  const stage = $('stage')
+  function toSvg(event) {
+    const point = stage.createSVGPoint(); point.x = event.clientX; point.y = event.clientY
+    return point.matrixTransform(stage.getScreenCTM().inverse())
+  }
+  const clamp = p => ({ x: Math.min(W - M, Math.max(M, p.x)), y: Math.min(H - M, Math.max(M, p.y)) })
+  nodes.forEach(({ g, index }) => {
+    let offset = null
+    g.addEventListener('pointerdown', event => {
+      const p = toSvg(event); offset = { x: pts[index].x - p.x, y: pts[index].y - p.y }
+      g.setPointerCapture(event.pointerId); g.classList.add('dragging'); g.focus(); event.preventDefault()
+    })
+    g.addEventListener('pointermove', event => {
+      if (!offset) return
+      const p = toSvg(event); pts[index] = clamp({ x: p.x + offset.x, y: p.y + offset.y }); draw()
+    })
+    const end = () => { offset = null; g.classList.remove('dragging') }
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end)
+    g.addEventListener('keydown', event => {
+      const step = event.shiftKey ? 50 : 10
+      const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key]
+      if (!move) return
+      pts[index] = clamp({ x: pts[index].x + move[0], y: pts[index].y + move[1] }); draw(); event.preventDefault()
+    })
+  })
+
+  $('t').addEventListener('input', draw)
+  $('showConstruction').addEventListener('change', event => {
+    const hidden = !event.target.checked
+    ;['construction', 'constructionDots'].forEach(id => $(id).classList.toggle('hidden', hidden))
+    document.querySelectorAll('.construction-legend').forEach(item => { item.hidden = hidden })
+  })
+  $('reset').addEventListener('click', () => { pts = START.map(p => ({ ...p })); $('t').value = 0.5; draw() })
+  draw()
+</script>
+</body>
+</html>

@@ -33,7 +33,7 @@ const emit = defineEmits(['open', 'delete', 'resync'])
 <style scoped>
 .sync-status { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .sync-error { color: #a1301f; }
-.history-panel { margin-top: 20px; }
+.history-panel { margin-top: 8px; }
 .history-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .history-list { display: grid; gap: 14px; }
 .history-entry { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px; border: 1px solid #dce3d9; border-radius: 10px; }

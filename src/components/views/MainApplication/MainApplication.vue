@@ -235,7 +235,7 @@ onMounted(async () => {
       </Panel>
       <Panel header="Unterricht planen" toggleable collapsed>
         <nav class="link-list" aria-label="Unterricht planen">
-          <RouterLink :to="{ name: 'unterrichtsbaukasten' }">Unterricht planen</RouterLink>
+          <RouterLink :to="{ name: 'unterrichtsbaukasten' }">Unterricht entwerfen</RouterLink>
           <RouterLink :to="{ name: 'arbeitsauftraege-planen' }">Arbeitsaufträge und Klassenarbeiten planen</RouterLink>
         </nav>
       </Panel>

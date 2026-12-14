@@ -1,5 +1,5 @@
 // Abgleich der Unterrichtsentwürfe mit STRATO, damit sie lokal und online verfügbar sind.
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onScopeDispose } from 'vue'
 import { SYNCED_KEY, PENDING_DELETES_KEY, isSyncable, mergeDrafts, changedDrafts } from './lessonDraftSync.js'
 
 const readJson = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) || fallback } catch { return fallback } }
@@ -82,6 +82,17 @@ export function useDraftSync({ draftHistory, activeDraftId, isReady, canReload, 
   }
   function schedulePush() { clearTimeout(pushTimer); pushTimer = setTimeout(pushDrafts, 2000) }
   watch(draftHistory, () => { if (isReady()) schedulePush() }, { deep: true })
+  // Beim Zurückkehren in den Tab neu abgleichen: Änderungen aus einem anderen Tab oder Gerät übernehmen,
+  // bevor hier mit einem veralteten Stand weitergearbeitet wird.
+  let lastFocusSync = 0
+  function syncOnReturn() {
+    if (document.visibilityState !== 'visible' || Date.now() - lastFocusSync < 3000) return
+    lastFocusSync = Date.now()
+    syncDrafts()
+  }
+  window.addEventListener('focus', syncOnReturn)
+  document.addEventListener('visibilitychange', syncOnReturn)
+  onScopeDispose(() => { window.removeEventListener('focus', syncOnReturn); document.removeEventListener('visibilitychange', syncOnReturn); clearTimeout(pushTimer) })
   const syncLabel = computed(() => syncState.value === 'syncing' ? 'Wird mit STRATO abgeglichen …' : syncState.value === 'ok' ? 'Online gespeichert · lokal und online verfügbar' : syncState.value === 'error' ? syncMessage.value : '')
 
   // Gelöschten Entwurf merken, damit er beim nächsten Abgleich auch auf STRATO gelöscht wird

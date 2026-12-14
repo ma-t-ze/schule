@@ -10,7 +10,8 @@ import Textarea from 'primevue/textarea'
 import Panel from 'primevue/panel'
 import Checkbox from 'primevue/checkbox'
 import { entryTemplates } from './studio.js'
-import { classes, learningArrangements } from './planning.js'
+import { learningArrangements } from './planning.js'
+import { emptyStoryMapping } from './prompts.js'
 import StoryText from './StoryText.vue'
 import StoryCard from './StoryCard.vue'
 import { displayDramaturgyTask, dramaturgyInfo } from './dramaturgy.js'
@@ -21,6 +22,9 @@ const props = defineProps({ text: { type: String, default: '' }, expanded: Boole
 const emit = defineEmits(['update:text', 'update:entryIds', 'update:entryGuidance', 'adjust-entry', 'update:taskGuidance', 'adjust-task', 'update:classIds', 'update:arrangement'])
 const map = computed(() => parseStoryMapping(props.text))
 const grid = computed(() => storyMappingGrid(map.value))
+// Beispiel oben: festes Grundgerüst, unabhängig vom bearbeiteten Storymapping und nicht bearbeitbar.
+const exampleMap = parseStoryMapping(emptyStoryMapping)
+const exampleGrid = storyMappingGrid(exampleMap)
 const exportBusy = ref(false)
 const exportError = ref('')
 async function exportPdf() {
@@ -30,46 +34,8 @@ async function exportPdf() {
   catch (error) { exportError.value = error.message || 'Das Storymapping konnte nicht exportiert werden.' }
   finally { exportBusy.value = false }
 }
-const timingTitles = ['Exposition', 'Steigende Handlung (Erarbeitung)', 'Höhepunkt', 'Sicherung', 'Katastrophe / Lösung']
-function timingLabel(index) { return timingTitles[index] || `Phase ${index + 1}` }
-function setPhaseMinutes(index, value) {
-  const minutes = Number(value)
-  if (value !== '' && (!Number.isInteger(minutes) || minutes < 1 || minutes > 720)) return false
-  const slot = ownTaskSlots.value.filter(isActivityStart)[index]
-  if (!slot || props.readonly) return false
-  const next = structuredClone(map.value)
-  const label = `Unterrichtsdauer · ${timingLabel(index)}`
-  next.extraRows = next.extraRows.filter(row => row.label !== label)
-  if (value !== '') next.extraRows.push({ label, values: [{ phase: next.phases[slot.phase].title, text: String(minutes) }] })
-  commit(next)
-  return true
-}
-function setPhaseText(index, value) {
-  const slot = ownTaskSlots.value.filter(isActivityStart)[index]
-  if (!slot || props.readonly) return false
-  setOwnTask(slot, value, 'activity')
-  return true
-}
-function setPhaseHeading(index, value) {
-  const slot = ownTaskSlots.value.filter(isActivityStart)[index]
-  if (!slot || props.readonly) return false
-  const next = structuredClone(map.value)
-  const label = `Phasenüberschrift · ${index + 1}`
-  next.extraRows = next.extraRows.filter(row => row.label !== label)
-  next.extraRows.push({ label, values: [{ phase: next.phases[slot.phase].title, text: JSON.stringify(value) }] })
-  commit(next)
-  return true
-}
-defineExpose({ exportPdf, setPhaseMinutes, setPhaseText, setPhaseHeading, phaseOverview: computed(() => ownTaskSlots.value.filter(isActivityStart).map(slot => {
-  const heading = ['Exposition: Der Einstieg', 'Steigende Handlung: Erarbeitung', 'Höhep.: Erkenntnis vgl.', 'Festigung, Lernzielkontrolle', 'Abschluss & Ausblick'][activityOrdinal(slot)]
-  const text = ownTaskText(slot, 'activity')
-  const ordinal = activityOrdinal(slot)
-  const stored = map.value.extraRows.find(row => row.label === `Unterrichtsdauer · ${timingLabel(ordinal)}`)?.values?.[0]?.text
-  const minutes = Number(stored) > 0 ? Number(stored) : null
-  let customHeading
-  try { customHeading = JSON.parse(map.value.extraRows.find(row => row.label === `Phasenüberschrift · ${ordinal + 1}`)?.values?.[0]?.text) } catch { /* No custom heading. */ }
-  return { heading: typeof customHeading === 'string' ? customHeading : (heading || `Phase ${ordinal + 1}`), text: text && text !== 'Aktivität' ? text : '', minutes }
-})) })
+// Die Phasenübersicht ist vom Storymapping getrennt: hier wird nichts dafür bereitgestellt.
+defineExpose({ exportPdf })
 const boardElement = ref(null)
 const boardViewportWidth = ref(0)
 const scrollPosition = ref(0)
@@ -84,6 +50,8 @@ function updateScrollMetrics() {
 function syncBoardScroll(event) { scrollPosition.value = event.currentTarget.scrollLeft }
 function setBoardScroll(event) { if (boardElement.value) boardElement.value.scrollLeft = Number(event.target.value) }
 
+// Beispiel-Storymapping oben: standardmäßig eingeklappt, nur über „Beispiel“ aufklappbar.
+const exampleOpen = ref(false)
 const taskHeaderHeight = ref(0)
 const exampleColumnWidth = ref(180)
 let headerObserver
@@ -92,10 +60,15 @@ watch(grid, async () => {
   headerObserver?.disconnect()
   const headers = [...(boardElement.value?.querySelectorAll('.example-task-card .card-header-inner') || [])]
   const measure = () => {
-    taskHeaderHeight.value = Math.max(0, ...headers.map(header => header.getBoundingClientRect().height))
+    // Eingeklappt (display: none) liefert das Board keine Maße; erst beim Aufklappen messen.
+    if (!boardElement.value?.clientWidth) return
     updateScrollMetrics()
+    // Eingeklapptes Beispiel hat keine Maße: zuletzt gemessene Werte behalten.
     const exampleCard = boardElement.value?.querySelector('.example-task-card')
-    if (exampleCard) exampleColumnWidth.value = Math.max(180, exampleCard.getBoundingClientRect().width)
+    const cardWidth = exampleCard?.getBoundingClientRect().width || 0
+    if (!cardWidth) return
+    taskHeaderHeight.value = Math.max(0, ...headers.map(header => header.getBoundingClientRect().height))
+    exampleColumnWidth.value = Math.max(180, cardWidth)
   }
   measure()
   if (typeof ResizeObserver !== 'undefined') {
@@ -108,8 +81,8 @@ watch(grid, async () => {
 }, { immediate: true, flush: 'post' })
 onBeforeUnmount(() => headerObserver?.disconnect())
 const timeline = computed(() => {
-  const tasks = grid.value.phases.flatMap(phase => phase.tasks.map(task => ({ ...task, phase: storyPhaseHeading(phase.title), minutes: timeForTask(map.value, task.title) })))
-  const widthTasks = grid.value.phases.flatMap(phase => phase.tasks.length ? phase.tasks : [null])
+  const tasks = exampleGrid.phases.flatMap(phase => phase.tasks.map(task => ({ ...task, phase: storyPhaseHeading(phase.title), minutes: timeForTask(exampleMap, task.title) })))
+  const widthTasks = exampleGrid.phases.flatMap(phase => phase.tasks.length ? phase.tasks : [null])
   const columns = widthTasks.map(() => 180)
   const total = columns.reduce((sum, width) => sum + width, 0) + Math.max(0, columns.length - 1) * 16
   const peakIndex = tasks.findIndex(task => dramaturgyInfo(task.title)?.title === 'Höhepunkt')
@@ -121,7 +94,6 @@ const activeArrangement = ref(null)
 const arrangementInfoOpen = ref(false)
 function showArrangementInfo(name) { activeArrangement.value = name; arrangementInfoOpen.value = true }
 const entryInfoOpen = ref(false)
-const selectedClasses = computed({ get: () => props.classIds, set: value => emit('update:classIds', value) })
 const selectedEntries = computed({ get: () => props.entryIds, set: value => emit('update:entryIds', value) })
 function showEntryInfo(item) { activeEntry.value = item; entryInfoOpen.value = true }
 const durationDialog = ref(false)
@@ -144,20 +116,27 @@ function applyDuration() {
 const fullscreen = ref(false)
 const titleDialog = ref(false)
 const editedTitle = ref('')
+const editedSubtitle = ref('')
 const titleSource = ref('')
 const titleError = ref('')
+const titleSaved = ref('')
 function editTitle() {
   editedTitle.value = map.value.title
+  editedSubtitle.value = map.value.subtitle || ''
   titleSource.value = props.text
   titleError.value = ''
+  titleSaved.value = ''
   titleDialog.value = true
 }
-function saveTitle() {
-  if (props.text !== titleSource.value) { titleError.value = 'Der Entwurf wurde inzwischen geändert. Bitte öffne den Titel erneut.'; return }
-  const title = editedTitle.value.trim().replace(/[\r\n]+/g, ' ')
-  if (!title) { titleError.value = 'Bitte einen Titel eingeben.'; return }
-  commit({ ...map.value, title })
-  titleDialog.value = false
+// Titel und Untertitel werden getrennt gespeichert; der Dialog bleibt dabei offen.
+function saveHeading(field) {
+  if (props.text !== titleSource.value) { titleError.value = 'Der Entwurf wurde inzwischen geändert. Bitte öffne den Dialog erneut.'; return }
+  const value = (field === 'title' ? editedTitle : editedSubtitle).value.trim().replace(/[\r\n]+/g, ' ')
+  if (field === 'title' && !value) { titleError.value = 'Bitte einen Titel der Stunde eingeben.'; return }
+  titleError.value = ''
+  commit({ ...map.value, [field]: value })
+  titleSource.value = props.text
+  titleSaved.value = field
 }
 const localHistory = ref([])
 const historyStack = computed(() => props.history || localHistory.value)
@@ -450,19 +429,20 @@ function dropCard(target) {
 <template>
   <section v-if="map" class="story-mapping" aria-label="Unterricht als Storymapping">
     <header class="story-header"><div class="story-title-area"><div class="story-title-row"></div><p v-for="(line, index) in map.summary" :key="index"><StoryText :text="line" /></p></div></header>
-    <div class="legend"><span class="legend-activity">Aktivität · Unterrichtsphase</span><span class="legend-task">Task · Aufgabe</span><span class="legend-subtask">Subtask · Handlungsschritt</span></div>
     <p v-if="exportError" class="editor-error" role="alert">{{ exportError }}</p>
-    <h3 class="example-heading">Beispiel</h3>
+    <h3 class="example-heading"><button type="button" class="example-toggle" :aria-expanded="exampleOpen" @click="exampleOpen = !exampleOpen"><span class="example-chevron" :class="{ open: exampleOpen }" aria-hidden="true">›</span>Beispiel</button></h3>
     <p v-if="durationError" class="editor-error" role="alert">{{ durationError }}</p>
     <Dialog v-model:visible="durationDialog" header="Unterrichtsdauer" modal dismissable-mask :style="{ width: 'min(460px, calc(100vw - 32px))' }"><fieldset class="duration-choices"><legend>Dauer in Minuten</legend><div v-for="minutes in [45, 90, 135, 180]" :key="minutes" class="duration-choice"><RadioButton v-model="durationMinutes" :input-id="`story-duration-${minutes}`" name="story-duration" :value="minutes" /><label :for="`story-duration-${minutes}`">{{ minutes }} Minuten</label></div></fieldset><template #footer><Button label="Fertig" @click="durationDialog = false" /></template></Dialog>
     <div v-if="grid.columnCount" ref="boardElement" class="board-scroll" @scroll="syncBoardScroll" :style="{ '--task-header-height': `${taskHeaderHeight}px` }" tabindex="0" role="region" aria-label="Storymapping von links nach rechts">
+      <div v-show="exampleOpen" class="example-block">
+        <div class="legend"><span class="legend-activity">Aktivität · Unterrichtsphase</span><span class="legend-task">Task · Aufgabe</span><span class="legend-subtask">Subtask · Handlungsschritt</span></div>
       <div class="phase-track" :style="{ gridTemplateColumns: timeline.columns.map(width => `minmax(${width}px, ${width}fr)`).join(' '), minWidth: `${timeline.total}px` }">
-        <section v-for="phase in grid.phases" :key="phase.id" class="story-phase">
+        <section v-for="phase in exampleGrid.phases" :key="phase.id" class="story-phase">
           <div class="phase-heading-cell" :style="{ gridColumn: `${phase.start} / span ${phase.span}`, gridRow: 1 }"><h4 class="phase-label">{{ storyPhaseHeading(phase.title) }}</h4></div>
-          <StoryCard kind="activity" :text="storyPhaseContent(phase.title) || storyPhaseHeading(phase.title)" :label="`Aktivität ${phase.phaseIndex + 1}`" :readonly="readonly" :style="{ gridColumn: `${phase.start} / span ${phase.span}`, gridRow: 2 }" @edit="openEditor('edit', { kind: 'phase', phase: phase.phaseIndex })" @move="openEditor('move', { kind: 'phase', phase: phase.phaseIndex })" @delete="remove({ kind: 'phase', phase: phase.phaseIndex })" @drag-start="startDrag($event, { kind: 'phase', phase: phase.phaseIndex })" :drop-position="previewPosition({ kind: 'phase', phase: phase.phaseIndex })" :dragging="sameAddress(dragging, { kind: 'phase', phase: phase.phaseIndex })" @drag-over="previewDrag($event, { kind: 'phase', phase: phase.phaseIndex })" @drag-end="endDrag" @drop="dropCard({ kind: 'phase', phase: phase.phaseIndex })" />
-          <div v-if="!phase.tasks.length" class="empty-task" :style="{ gridColumn: phase.start, gridRow: 3 }"><Button v-if="!readonly" label="Task hinzufügen" text @click="openEditor('add', { kind: 'task', phase: phase.phaseIndex })" /></div>
+          <StoryCard kind="activity" :text="storyPhaseContent(phase.title) || storyPhaseHeading(phase.title)" :label="`Aktivität ${phase.phaseIndex + 1}`" readonly :style="{ gridColumn: `${phase.start} / span ${phase.span}`, gridRow: 2 }" />
+          <div v-if="!phase.tasks.length" class="empty-task" :style="{ gridColumn: phase.start, gridRow: 3 }"></div>
           <div class="task-track"><section v-for="task in phase.tasks" :key="task.id" class="story-task">
-            <StoryCard class="example-task-card" kind="task" :text="displayDramaturgyTask(task.title)" :number="task.displayNumber" :minutes="timeForTask(map, task.title)" :label="`Task ${task.displayNumber}`" :readonly="readonly" :style="{ gridColumn: task.column, gridRow: 3 }" @edit="openEditor('edit', { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @move="openEditor('move', { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @delete="remove({ kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @drag-start="startDrag($event, { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" :drop-position="previewPosition({ kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" :dragging="sameAddress(dragging, { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @drag-over="previewDrag($event, { kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" @drag-end="endDrag" @drop="dropCard({ kind: 'task', phase: phase.phaseIndex, task: task.taskIndex })" />
+            <StoryCard class="example-task-card" kind="task" :text="displayDramaturgyTask(task.title)" :number="task.displayNumber" :minutes="timeForTask(exampleMap, task.title)" :label="`Task ${task.displayNumber}`" readonly :style="{ gridColumn: task.column, gridRow: 3 }" />
             <div v-if="dramaturgyInfo(task.title)?.title === 'Exposition'" class="entry-selection" :style="{ gridColumn: task.column, gridRow: 4 }">
               <Panel header="Einstieg" toggleable collapsed>
                 <div v-for="item in entryTemplates" :key="item.id" class="entry-option"><Checkbox v-model="selectedEntries" :input-id="`story-entry-${item.id}`" :value="item.id" :disabled="readonly" /><Button :label="item.label" text class="entry-info" aria-haspopup="dialog" @click="showEntryInfo(item)" /></div>
@@ -489,9 +469,10 @@ function dropCard(target) {
           <span :style="{ left: `${timeline.peak / timeline.total * 100}%` }">Höhepunkt</span>
         </div>
       </div>
+      </div>
       <div class="curve-scrollbar" :style="{ width: `${boardViewportWidth}px` }"><input type="range" min="0" :max="Math.max(1, scrollMaximum)" :value="scrollPosition" :disabled="scrollMaximum === 0" aria-label="Storymapping horizontal scrollen" @input="setBoardScroll" /></div>
       <div class="phase-track lower-track" :style="{ gridTemplateColumns: lowerColumns.map(width => `minmax(${width}px, ${width}fr)`).join(' '), minWidth: `${lowerColumns.reduce((sum, width) => sum + width, 0) + Math.max(0, lowerColumns.length - 1) * 16}px` }">
-        <div class="mapping-title-between"><h3><StoryText :text="map.title" /></h3><div class="class-selection"><Panel :header="classes.filter(item => selectedClasses.includes(item.id)).map(item => item.label).join(', ') || 'Klasse'" toggleable collapsed><div v-for="item in classes" :key="item.id" class="entry-option"><Checkbox v-model="selectedClasses" :input-id="`story-class-${item.id}`" :value="item.id" :disabled="readonly" /><label :for="`story-class-${item.id}`">{{ item.label }}</label></div></Panel></div><Button v-if="!readonly" label="Titel bearbeiten" text size="small" @click="editTitle" /></div>
+        <div class="mapping-title-between"><div class="mapping-heading"><h3><StoryText :text="map.title" /></h3><p v-if="map.subtitle" class="mapping-subtitle"><StoryText :text="map.subtitle" /></p></div><Button v-if="!readonly" label="Titel und Untertitel bearbeiten" text size="small" @click="editTitle" /></div>
         <template v-for="(slot, index) in ownTaskSlots" :key="`activity-below-${slot.column}`">
           <StoryCard v-if="isActivityStart(slot) && (activityOrdinal(slot) < 5 || ownTaskText(slot, 'activity') !== null)" kind="activity" compact :fixed-heading="activityOrdinal(slot) === 0 ? 'Exposition: Der Einstieg' : activityOrdinal(slot) === 1 ? 'Steigende Handlung: Erarbeitung' : activityOrdinal(slot) === 2 ? 'Höhep.: Erkenntnis vgl.' : activityOrdinal(slot) === 3 ? 'Festigung, Lernzielkontrolle' : activityOrdinal(slot) === 4 ? 'Abschluss & Ausblick' : undefined" :text="activityOrdinal(slot) < 5 && (ownTaskText(slot, 'activity') === 'Aktivität' || ownTaskText(slot, 'activity') === null) ? '' : ownTaskText(slot, 'activity')" :label="`Eigene Aktivität ${index + 1}`" :readonly="readonly" :style="{ gridColumn: `${slot.column} / span ${activityGroup(slot).length}`, gridRow: 2 }" @edit="openOwnTask(index, 'edit', 'activity')" @move="openOwnTask(index, 'move', 'activity')" @delete="setOwnTask(slot, null, 'activity')" :drop-position="previewPosition({ kind: 'own-activity', index })" :dragging="sameAddress(dragging, { kind: 'own-activity', index })" @drag-start="startDrag($event, { kind: 'own-activity', index })" @drag-over="previewDrag($event, { kind: 'own-activity', index })" @drag-end="endDrag" @drop="moveOwnTask(dragging?.index, index, dropPreview?.after, 'activity'); endDrag()" />
           <button v-else-if="isActivityStart(slot) && !readonly" type="button" class="empty-own-activity" :style="{ gridColumn: `${slot.column} / span ${activityGroup(slot).length}`, gridRow: 2 }" @click="openOwnTask(index, 'edit', 'activity')">+ Aktivität hinzufügen</button>
@@ -527,11 +508,17 @@ function dropCard(target) {
     </Dialog>
     <Dialog v-model:visible="arrangementInfoOpen" :header="activeArrangement || 'Lehr-Lern-Arrangement'" modal dismissable-mask :style="{ width: 'min(560px, calc(100vw - 32px))' }"><p>{{ arrangementDescriptions[activeArrangement] }}</p></Dialog>
     <Dialog v-model:visible="entryInfoOpen" :header="activeEntry?.title || 'Einstieg'" modal dismissable-mask :style="{ width: 'min(560px, calc(100vw - 32px))' }"><p>{{ activeEntry?.description }}</p></Dialog>
-    <Dialog v-model:visible="titleDialog" header="Unterrichtstitel bearbeiten" modal :style="{ width: 'min(560px, calc(100vw - 32px))' }">
-      <label for="story-title">Titel</label>
-      <InputText id="story-title" v-model="editedTitle" fluid autofocus @keydown.enter.prevent="saveTitle" />
-      <p v-if="titleError" role="alert">{{ titleError }}</p>
-      <template #footer><Button label="Abbrechen" outlined @click="titleDialog = false" /><Button label="Speichern" :disabled="readonly || !editedTitle.trim()" @click="saveTitle" /></template>
+    <Dialog v-model:visible="titleDialog" header="Titel und Untertitel bearbeiten" modal :style="{ width: 'min(560px, calc(100vw - 32px))' }">
+      <div class="heading-fields">
+        <label for="story-title">Titel der Stunde</label>
+        <div class="heading-row"><InputText id="story-title" v-model="editedTitle" fluid autofocus @input="titleSaved = ''" @keydown.enter.prevent="saveHeading('title')" /><Button label="Speichern" size="small" :disabled="readonly || !editedTitle.trim() || editedTitle.trim() === map.title" @click="saveHeading('title')" /></div>
+        <p v-if="titleSaved === 'title'" class="heading-saved" role="status">Titel gespeichert ✓</p>
+        <label for="story-subtitle">Untertitel</label>
+        <div class="heading-row"><InputText id="story-subtitle" v-model="editedSubtitle" fluid placeholder="optional" @input="titleSaved = ''" @keydown.enter.prevent="saveHeading('subtitle')" /><Button label="Speichern" size="small" :disabled="readonly || editedSubtitle.trim() === (map.subtitle || '')" @click="saveHeading('subtitle')" /></div>
+        <p v-if="titleSaved === 'subtitle'" class="heading-saved" role="status">Untertitel gespeichert ✓</p>
+        <p v-if="titleError" class="editor-error" role="alert">{{ titleError }}</p>
+      </div>
+      <template #footer><Button label="Schließen" outlined @click="titleDialog = false" /></template>
     </Dialog>
     <Dialog v-if="!expanded" v-model:visible="fullscreen" header="Storymapping · Großansicht" modal dismissable-mask :style="{ width: 'calc(100vw - 32px)', maxWidth: '1900px' }"><StoryMappingBoard v-if="fullscreen" :text="text" :readonly="readonly" :history="historyStack" :entry-ids="entryIds" :class-ids="classIds" :arrangement="arrangement" :arrangement-descriptions="arrangementDescriptions" expanded @update:text="forwardText" @update:entry-ids="emit('update:entryIds', $event)" @update:class-ids="emit('update:classIds', $event)" @update:arrangement="emit('update:arrangement', $event)" /></Dialog>
     <Dialog v-model:visible="editor.open" :header="editorTitle" modal dismissable-mask :style="{ width: 'min(640px, calc(100vw - 32px))' }">
@@ -554,13 +541,10 @@ function dropCard(target) {
 .story-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .story-title-area { min-width: 0; flex: 1; }
 .story-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
-.class-selection { width: min(180px, 100%); }
-.class-selection :deep(.p-panel-header) { padding: 9px 12px; }
-.class-selection :deep(.p-panel-content) { padding: 0 12px 10px; }
 .story-header h3 { margin: 0; font-size: 22px; font-weight: 500; }
 .story-header p { font-size: 16px; line-height: 1.6; margin: 6px 0; }
 .story-header :deep(.p-button) { flex-shrink: 0; }
-.legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; font-size: 14px; }
+.legend { position: sticky; left: 0; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; font-size: 14px; }
 .legend span { padding: 7px 10px; border-radius: 5px; }
 .legend-activity { background: #d9edc4; }
 .legend-task { background: #c8e5f5; }
@@ -592,7 +576,7 @@ function dropCard(target) {
 .story-phase, .task-track, .story-task, .subtask-stack { display: contents; }
 .example-task-card { align-self: stretch; }
 .phase-label { margin: 0; text-align: center; font-size: 18px; font-weight: 600; line-height: 1.5; text-transform: capitalize; }
-.example-heading { margin: 18px 0 12px; font-size: 19px; font-weight: 600; }.mapping-title-between { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 12px; }.mapping-title-between h3 { margin: 0; font-size: 22px; font-weight: 500; }
+.mapping-heading { display: flex; flex-direction: column; gap: 2px; }.mapping-subtitle { margin: 0; font-size: 15px; color: #526166; }.heading-fields { display: grid; gap: 8px; }.heading-fields label { font-weight: 500; }.heading-row { display: flex; gap: 8px; align-items: center; }.heading-saved { margin: 0; font-size: 13px; color: #176746; }.example-heading { margin: 18px 0 12px; font-size: 19px; font-weight: 600; }.example-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 4px; }.example-toggle:hover { background: #eef2eb; }.example-toggle:focus-visible { outline: 2px solid #579bb9; outline-offset: 2px; }.example-chevron { display: inline-block; width: 12px; font-size: 22px; line-height: 1; transition: transform .15s; }.example-chevron.open { transform: rotate(90deg); }.mapping-title-between { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; gap: 12px; }.mapping-title-between h3 { margin: 0; font-size: 22px; font-weight: 500; }
 .timeline-curve { grid-column: 1 / -1; grid-row: 6; height: 240px; position: relative; }
 .empty-own-activity { padding: 12px; border: 1px dashed #739951; border-radius: 6px; background: #e8f3dd; cursor: pointer; font: inherit; }.empty-own-task { padding: 12px; border: 1px dashed #5d9bbd; border-radius: 6px; background: #e8f3f8; cursor: pointer; font: inherit; }.task-below-curve { box-sizing: border-box; min-width: 0; padding: 12px 14px; border: 1px solid #5d9bbd; border-radius: 6px; background: #8cc9e8; color: #203d4b; font-size: 16px; }
 .timeline-curve svg { display: block; width: 100%; height: 100%; }
