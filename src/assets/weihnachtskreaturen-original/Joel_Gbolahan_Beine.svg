@@ -1,0 +1,58 @@
+<svg width="720" height="195" viewBox="0 0 720 195" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+@keyframes kf_Leg_L_transform_0 {
+  0% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(366px) translateY(-2px) translate(18.9px, 0px) rotate(0rad) translate(-18.9px, 0px);
+  }
+  41.67% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(366px) translateY(-2px) translate(18.9px, 0px) rotate(-0.262rad) translate(-18.9px, 0px);
+  }
+  100% {
+    transform: translateX(366px) translateY(-2px) translate(18.9px, 0px) rotate(0rad) translate(-18.9px, 0px);
+  }
+}
+#Leg_L {
+  transform-origin: 0 0;
+  animation: kf_Leg_L_transform_0 3.6s linear infinite;
+}
+@keyframes kf_Leg_R_transform_0 {
+  0% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(354px) translateY(-2px) translate(-18.9px, 0px) rotate(0rad) translate(18.9px, 0px) rotate(3.142rad) scaleY(-1) skewX(0rad);
+  }
+  50% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(354px) translateY(-2px) translate(-18.9px, 0px) rotate(0.262rad) translate(18.9px, 0px) rotate(3.142rad) scaleY(-1) skewX(0rad);
+  }
+  100% {
+    transform: translateX(354px) translateY(-2px) translate(-18.9px, 0px) rotate(0rad) translate(18.9px, 0px) rotate(3.142rad) scaleY(-1) skewX(0rad);
+  }
+}
+#Leg_R {
+  transform-origin: 0 0;
+  animation: kf_Leg_R_transform_0 3.6s linear infinite;
+}
+</style>
+<g id="Beine" clip-path="url(#clip0_1_34)">
+<rect width="720" height="195" id="Beine_bg_0" fill="white">
+</rect>
+<rect id="BG_color" width="720" height="195" fill="#6F9A6F"/>
+<g id="Leg_L" transform="translate(366 -2)">
+<path id="Vector_39" d="M0 0H39C43.5 48.5 34 79 39 85.5C43 90.7 42.3333 97.6667 41.5 100.5C43.5 106.5 40.6667 112 39 114H12C2.8 112.8 5.5 105.667 8.5 100.5C0.9 96.1 4.33333 87.5 6.5 85.5L0 0Z" fill="#FF5C5C"/>
+<path id="Vector_40" transform="translate(10 114)" d="M25.875 38.5L29.5 0H0L4 39.5938C-0.375 48.7812 3.27083 66.026 5.64062 73.5H13.2969V61.4688L19.8594 73.5H53C53 71.5 51.3594 66.7188 43.9219 63.6562C36.4844 60.5938 28.7917 45.6094 25.875 38.5Z" fill="white"/>
+<path id="Vector_41" transform="translate(4 94.5)" d="M15.5 4.5L4.5 6C2.5 5.6 0.5 2.5 0 0C4.4 2.8 12.1667 4.16667 15.5 4.5Z" fill="#FF0000"/>
+</g>
+<g id="Leg_R" transform="matrix(-1 0 0 1 354 -2)">
+<path id="Vector_39_2" d="M0 0H39C43.5 48.5 34 79 39 85.5C43 90.7 42.3333 97.6667 41.5 100.5C43.5 106.5 40.6667 112 39 114H12C2.8 112.8 5.5 105.667 8.5 100.5C0.9 96.1 4.33333 87.5 6.5 85.5L0 0Z" fill="#FF5C5C"/>
+<path id="Vector_40_2" transform="translate(10 114)" d="M25.875 38.5L29.5 0H0L4 39.5938C-0.375 48.7812 3.27083 66.026 5.64062 73.5H13.2969V61.4688L19.8594 73.5H53C53 71.5 51.3594 66.7188 43.9219 63.6562C36.4844 60.5938 28.7917 45.6094 25.875 38.5Z" fill="white"/>
+<path id="Vector_41_2" transform="translate(4 94.5)" d="M15.5 4.5L4.5 6C2.5 5.6 0.5 2.5 0 0C4.4 2.8 12.1667 4.16667 15.5 4.5Z" fill="#FF0000"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_1_34">
+<rect width="720" height="195" fill="white"/>
+</clipPath>
+</defs>
+</svg>

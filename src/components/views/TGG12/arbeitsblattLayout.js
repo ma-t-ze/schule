@@ -14,6 +14,8 @@ export const runs = (x, y, s, parts) => ({ t: 'runs', x, y, s, parts })
 export const line = (x1, y1, x2, y2, c = RULE, sw = 0.26) => ({ t: 'line', x1, y1, x2, y2, c, sw })
 export const box = (x, y, w, h, extra = {}) => ({ t: 'rect', x, y, w, h, fill: 'none', stroke: RULE, sw: 0.26, ...extra })
 export const blank = (x1, x2, y) => line(x1, y, x2, y, RULE, 0.26)
+// Gefüllte Fläche ohne Kontur (z. B. Schatten in der Lösung)
+export const shape = (points, fill) => ({ t: 'shape', points, fill })
 export const dot = (x, y, r = 0.75) => ({ t: 'dot', x, y, r })
 // Gefülltes Dreieck (z. B. Maßpfeil)
 export const tri = points => ({ t: 'tri', points })
@@ -75,7 +77,7 @@ export async function exportPdf(pages, { title: documentTitle, filename }) {
     if (index) pdf.addPage()
     for (const item of items) {
       if (item.t === 'text') {
-        pdf.setFont('Jost', item.w); pdf.setFontSize(item.s * PT); pdf.setTextColor(INK)
+        pdf.setFont('Jost', item.w); pdf.setFontSize(item.s * PT); pdf.setTextColor(item.c || INK)
         const align = item.anchor === 'middle' ? 'center' : item.anchor === 'end' ? 'right' : undefined
         if (item.angle) {
           // jsPDF richtet gedrehten Text nicht aus: Startpunkt entlang der Leserichtung verschieben
@@ -96,12 +98,16 @@ export async function exportPdf(pages, { title: documentTitle, filename }) {
         if (item.fill !== 'none') { pdf.setFillColor(item.fill); pdf.rect(item.x, item.y, item.w, item.h, 'F') }
         if (item.stroke !== 'none') { pdf.setDrawColor(item.stroke); pdf.setLineWidth(item.sw); pdf.rect(item.x, item.y, item.w, item.h, 'S') }
       } else if (item.t === 'poly') {
-        pdf.setDrawColor(RULE); pdf.setLineWidth(item.sw); pdf.setLineJoin('miter')
+        pdf.setDrawColor(item.c || RULE); pdf.setLineWidth(item.sw); pdf.setLineJoin('miter')
         for (let i = 1; i < item.points.length; i++) pdf.line(...item.points[i - 1], ...item.points[i])
+      } else if (item.t === 'shape') {
+        const [first, ...rest] = item.points
+        const deltas = rest.map((point, i) => [point[0] - (i ? rest[i - 1][0] : first[0]), point[1] - (i ? rest[i - 1][1] : first[1])])
+        pdf.setFillColor(item.fill); pdf.lines(deltas, first[0], first[1], [1, 1], 'F', true)
       } else if (item.t === 'tri') {
         pdf.setFillColor(RULE); pdf.triangle(...item.points.flat(), 'F')
       } else if (item.t === 'dot') {
-        pdf.setFillColor(RULE); pdf.circle(item.x, item.y, item.r, 'F')
+        pdf.setFillColor(item.c || RULE); pdf.circle(item.x, item.y, item.r, 'F')
       } else if (item.t === 'image') {
         pdf.addImage(images[item.href], 'PNG', item.x, item.y, item.w, item.h)
       }

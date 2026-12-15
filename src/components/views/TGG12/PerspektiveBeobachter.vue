@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import * as THREE from 'three'
-const props = defineProps({ distance: Number, eyeX: Number, eyeY: Number, cubeY: { type: Number, default: 0 } })
+const props = defineProps({ distance: Number, eyeX: Number, eyeY: Number, cubeY: { type: Number, default: 0 }, size: { type: Number, default: 200 } })
 const host = ref(null)
 let renderer, scene, camera, person, horizonLine, distanceLine, cubeGroup
 function render() {
@@ -16,7 +16,7 @@ onMounted(() => {
   try {
     scene = new THREE.Scene(); scene.background = new THREE.Color('#f5f7f6')
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(200, 150, false)
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(props.size, props.size * .75, false)
     host.value.appendChild(renderer.domElement)
     camera = new THREE.OrthographicCamera(-8, 8, 6, -6, .1, 100)
     camera.position.set(13, 9, 18); camera.lookAt(0, 0, 4.5)

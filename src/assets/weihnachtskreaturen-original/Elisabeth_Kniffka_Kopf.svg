@@ -1,0 +1,89 @@
+<svg width="720" height="265" viewBox="0 0 720 265" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+@keyframes kf_Mund_transform_0 {
+  0% {
+    transform: translateX(343px) translateY(234px) translateX(0px) translateY(0px) scaleX(1) scaleY(1);
+  }
+  50.1% {
+    transform: translateX(343px) translateY(234px) translateX(-16px) translateY(-7px) scaleX(2.032) scaleY(3.333);
+  }
+  50.13% {
+    transform: translateX(343px) translateY(234px) translateX(-15.99px) translateY(-6.996px) scaleX(2.032) scaleY(3.332);
+  }
+  100% {
+    transform: translateX(343px) translateY(234px) translateX(0px) translateY(0px) scaleX(1) scaleY(1);
+  }
+}
+#Mund {
+  transform-origin: 0 0;
+  vector-effect: non-scaling-stroke;
+  animation: kf_Mund_transform_0 3.6s linear infinite;
+}
+@keyframes kf_Ellipse_24_transform_0 {
+  0% {
+    transform: translateX(293px) translateY(221px) translateX(0px) translateY(0px);
+  }
+  50.1% {
+    transform: translateX(293px) translateY(221px) translateX(0px) translateY(-13px);
+  }
+  100% {
+    transform: translateX(293px) translateY(221px) translateX(0px) translateY(-1px);
+  }
+}
+#Ellipse_24 {
+  transform-origin: 0 0;
+  animation: kf_Ellipse_24_transform_0 3.6s linear infinite;
+}
+@keyframes kf_Ellipse_25_transform_0 {
+  0% {
+    transform: translateX(378px) translateY(221px) translateX(0px) translateY(0px);
+  }
+  50.13% {
+    transform: translateX(378px) translateY(221px) translateX(0px) translateY(-13px);
+  }
+  100% {
+    transform: translateX(378px) translateY(221px) translateX(0px) translateY(-1px);
+  }
+}
+#Ellipse_25 {
+  transform-origin: 0 0;
+  animation: kf_Ellipse_25_transform_0 3.6s linear infinite;
+}
+</style>
+<g id="Kopf" clip-path="url(#clip0_10_1080)">
+<rect width="720" height="265" id="Kopf_bg_0" fill="#21245C">
+</rect>
+<g id="KopfAugen" transform="translate(268 113)">
+<ellipse id="Ellipse_1" cx="92.5" cy="76" rx="92.5" ry="76" fill="#7F572C"/>
+<circle id="Ellipse_2" transform="translate(17 37)" cx="34" cy="34" r="34" fill="#F6F6F6"/>
+<circle id="Ellipse_3" transform="translate(103 37)" cx="34" cy="34" r="34" fill="#F6F6F6"/>
+<circle id="Ellipse_4" transform="translate(27 47)" cx="24" cy="24" r="24" fill="black"/>
+<circle id="Ellipse_5" transform="translate(113 47)" cx="24" cy="24" r="24" fill="black"/>
+<circle id="Ellipse_6" transform="translate(30 54)" cx="11" cy="11" r="11" fill="#FFFDFD"/>
+<circle id="Ellipse_7" transform="translate(115 54)" cx="11" cy="11" r="11" fill="white"/>
+</g>
+<g id="M__tze" transform="translate(204 9.39444)">
+<g id="Rot" transform="translate(21.3328)">
+<path d="M194.493 77.6056C204.533 91.0346 209.528 108.447 206.667 121.605L49.6673 121.606C44.0006 115.939 36.0673 104.606 49.6673 84.6056C38.6672 93.6056 17.6672 133.606 26.6673 146.606H5.66729C0.667303 123.606 -4.0811 86.1924 5.66729 69.6056C72.6673 -44.3944 206.667 -1.39445 194.493 77.6056Z" id="Rot_bg_0" fill="#C41515">
+</path>
+<path d="M194.493 77.6056C204.533 91.0346 209.528 108.447 206.667 121.605L49.6673 121.606C44.0006 115.939 36.0673 104.606 49.6673 84.6056C38.6672 93.6056 17.6672 133.606 26.6673 146.606H5.66729C0.667303 123.606 -4.0811 86.1924 5.66729 69.6056C72.6673 -44.3944 206.667 -1.39445 194.493 77.6056ZM194.493 77.6056C186.982 67.5609 176.649 59.7451 164.667 57.6055" stroke="#9C0E0E"/>
+</g>
+<path id="Wei__erRand" transform="translate(51 97.6056)" d="M61.0649 8.41392C53.8253 -6.98695 36.4502 2.30246 31.3825 8.41392C25.0116 1.37352 11.8355 8.41392 16.1793 17.2144C4.01673 10.7607 -1.91978 28.9484 3.87189 28.9484C-5.39483 38.3356 3.87184 51.683 11.8355 46.5494C20.523 60.4835 39.346 60.4835 45.8617 46.5494C50.2054 57.55 71.2003 60.4835 76.9921 46.5494C89.7338 54.7632 105.951 57.55 116.81 46.5494C125.498 59.0168 142.873 59.0168 153.732 46.5494C165.315 54.7632 180.519 58.2834 191.378 46.5494C201.514 53.8832 211.649 41.6602 210.925 36.2822C213.821 30.4152 210.925 22.348 201.514 17.2144C198.618 2.54692 186.31 5.23596 180.519 8.41392C173.569 -1.55998 153.732 -3.32008 147.216 8.41392C141.425 -1.55998 124.532 4.25813 116.81 8.41392C112.177 -2.14668 90.7474 -2.5867 85.6796 8.41392C76.4129 -2.14668 65.4087 4.01367 61.0649 8.41392Z" fill="white" stroke="#D7D7D7"/>
+<path id="Bommel" transform="translate(0 132.606)" d="M49.6941 7.92967C45.0139 -1.83009 32.8456 -0.59076 28.1655 3.74691C20.3029 -5.1763 5.70102 3.74691 5.70103 10.7182C1.58254 13.3208 -3.19122 23.7312 2.89294 30.7024C0.646482 38.882 9.44509 48.8277 16.4653 43.7155C21.6134 53.4752 32.5337 49.9121 37.5258 46.0392C49.6941 54.8695 54.0622 44.645 55.7782 39.9975C67.9465 37.6737 63.1884 26.0549 62.5644 22.3369C62.5644 10.7182 54.9982 8.70425 49.6941 7.92967Z" fill="white" stroke="#D7D7D7"/>
+</g>
+<path id="Mund" transform="translate(343 234)" d="M0 0C16.5718 9.91444 39.4746 10.0663 51.539 0" stroke="black" stroke-width="2"/>
+<ellipse id="Ellipse_24" transform="translate(293 221)" cx="25.5" cy="0.5" rx="25.5" ry="0.5" fill="#7F572C">
+<animate attributeName="height" values="1; 13; 12.992; 1" keyTimes="0; 0.501; 0.5013; 1" dur="3.6s" calcMode="linear" repeatCount="indefinite" />
+
+</ellipse>
+<ellipse id="Ellipse_25" transform="translate(378 221)" cx="25.5" cy="0.5" rx="25.5" ry="0.5" fill="#7F572C">
+<animate attributeName="height" values="1; 12.992; 13; 1" keyTimes="0; 0.501; 0.5013; 1" dur="3.6s" calcMode="linear" repeatCount="indefinite" />
+
+</ellipse>
+</g>
+<defs>
+<clipPath id="clip0_10_1080">
+<rect width="720" height="265" fill="white"/>
+</clipPath>
+</defs>
+</svg>

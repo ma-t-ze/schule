@@ -1,0 +1,55 @@
+<svg width="720" height="195" viewBox="0 0 720 195" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+@keyframes kf_Star_2_transform_0 {
+  0% {
+    transform: translateX(285px) translateY(140px) translate(-15.5px, 14px) rotate(0rad) translate(15.5px, -14px) rotate(3.142rad) scaleY(-1) skewX(0rad);
+  }
+  100% {
+    transform: translateX(285px) translateY(140px) translate(-15.5px, 14px) rotate(0rad) translate(15.5px, -14px) rotate(3.142rad) scaleY(-1) skewX(0rad);
+  }
+}
+#Star_2 {
+  transform-origin: 0 0;
+  animation: kf_Star_2_transform_0 2s linear infinite;
+}
+@keyframes kf_Star_1_transform_0 {
+  0% {
+    transform: translateX(436px) translateY(140px) translate(15.5px, 14px) rotate(12.572rad) translate(-15.5px, -14px);
+  }
+  100% {
+    transform: translateX(436px) translateY(140px) translate(15.5px, 14px) rotate(12.572rad) translate(-15.5px, -14px);
+  }
+}
+#Star_1 {
+  transform-origin: 0 0;
+  animation: kf_Star_1_transform_0 2s linear infinite;
+}
+</style>
+<g id="Beine" clip-path="url(#clip0_14_187)">
+<rect width="720" height="195" id="Beine_bg_0" fill="white">
+</rect>
+<ellipse id="Ellipse_4" transform="translate(294 15)" cx="23.5" cy="90" rx="23.5" ry="90" fill="#B9433F"/>
+<ellipse id="Ellipse_4_2" transform="translate(379)" cx="23.5" cy="97.5" rx="23.5" ry="97.5" fill="#B9433F"/>
+<path id="Vector_5" transform="translate(294)" d="M47 113.121H0C0 73.9546 4.8 -3.47871 24 0.121291C43.2 3.72129 47.3333 76.9546 47 113.121Z" fill="#4A714E" stroke="#4A714E"/>
+<path id="Vector_6" transform="translate(379)" d="M47 113.121H0C0 73.9546 4.8 -3.47871 24 0.121291C43.2 3.72129 47.3333 76.9546 47 113.121Z" fill="#4A714E" stroke="#4A714E"/>
+<g id="Vector_9" transform="translate(267.241 157)">
+<path d="M35.0988 15.399C42.6801 15.399 61.642 19.3725 63.5963 15.9903C63.7182 14.6893 63.7858 14.3107 63.7593 15.399C63.754 15.6172 63.6983 15.8137 63.5963 15.9903C63.2255 19.9481 62.3525 32.4433 62.0988 38.1511H16.5989C0.26474 21.5858 -4.90118 -14.3489 5.09873 6.15109C17.0987 17.1511 25.5988 15.399 35.0988 15.399Z" id="Vector_9_bg_0" fill="#B9433F">
+</path>
+<path d="M35.0988 15.399C43.0757 15.399 63.6521 19.798 63.7593 15.399C63.8664 11 62.4359 30.5671 62.0988 38.1511H16.5989C0.26474 21.5858 -4.90118 -14.3489 5.09873 6.15109C17.0987 17.1511 25.5988 15.399 35.0988 15.399Z" stroke="#B9433F"/>
+</g>
+<path id="Star_2" transform="matrix(-1 0 0 1 285 140)" d="M15.5 0L18.98 9.67376H30.2414L21.1307 15.6525L24.6107 25.3262L15.5 19.3475L6.38933 25.3262L9.8693 15.6525L0.758624 9.67376H12.02L15.5 0Z" fill="#E5BD60"/>
+<path id="Vector_8" transform="matrix(-1 0 0 1 453.759 157)" d="M63.7593 17C60.206 17 43.0757 15.399 35.0988 15.399C25.5988 15.399 17.0987 17.1511 5.09873 6.15109C-4.90118 -14.3489 0.26474 21.5858 16.5989 38.1511H62.0988C62.4359 30.5671 64.5682 17 63.7593 17Z" fill="#B9433F" stroke="#B9433F"/>
+<path id="Star_1" transform="translate(436 140)" d="M15.5 0L18.98 9.67376H30.2414L21.1307 15.6525L24.6107 25.3262L15.5 19.3475L6.38933 25.3262L9.8693 15.6525L0.758624 9.67376H12.02L15.5 0Z" fill="#E5BD60"/>
+<path id="Vector_27" transform="translate(270 120.5)" d="M27.5 0C24.7 2 31.3333 34.5 35 50.5C25.0713 60.4287 8.88423 50.1847 1.05665 43C0.113293 43 24.5 65.5 39 66.5C50.6 67.3 48.8333 56.1667 45 50.5L42 0H27.5Z" fill="#CB514C"/>
+<path id="Vector_28" transform="matrix(-1 0 0 1 449.9 121)" d="M27.5 0C24.7 2 31.3333 34.5 35 50.5C25.0713 60.4287 8.88423 50.1847 1.05665 43C0.113293 43 24.5 65.5 39 66.5C50.6 67.3 48.8333 56.1667 45 50.5L42 0H27.5Z" fill="#CB514C"/>
+<path id="Vector_38" transform="translate(298 14.4471)" d="M27 92.0529C25.8 89.2529 8.5 90.8862 0 92.0529C5 -20.9471 14 3.05289 16 0.552891C17.6 -1.44711 24.1667 60.5529 27 92.0529Z" fill="#609866"/>
+<path id="Rectangle_7" transform="translate(288 105)" d="M5.02234 2.68443C16.3226 -0.808908 45.7012 -0.979694 52.8311 2.68443C59.9611 6.34856 52.8311 12 52.8311 12H5.02234C5.02234 12 -6.27792 6.17777 5.02234 2.68443Z" fill="#D9D9D9"/>
+<path id="Vector_38_2" transform="matrix(-1 0 0 1 424 15)" d="M27 92.0529C25.8 89.2529 8.5 90.8862 0 92.0529C5 -20.9471 14 3.05289 16 0.552891C17.6 -1.44711 24.1667 60.5529 27 92.0529Z" fill="#609866"/>
+<path id="Rectangle_8" transform="translate(375 105)" d="M5.02234 2.68443C16.3226 -0.808908 45.7012 -0.979694 52.8311 2.68443C59.9611 6.34856 52.8311 12 52.8311 12H5.02234C5.02234 12 -6.27792 6.17777 5.02234 2.68443Z" fill="#D9D9D9"/>
+</g>
+<defs>
+<clipPath id="clip0_14_187">
+<rect width="720" height="195" fill="white"/>
+</clipPath>
+</defs>
+</svg>

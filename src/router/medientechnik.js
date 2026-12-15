@@ -70,6 +70,27 @@ export default [
     meta: { requiresAuth: false }
   },
   {
+    // Nur das animierte Plakat: interaktive Demo im Unterrichtsbaukasten
+    path: '/medientechnik/figma/weihnachtsbuch/plakat',
+    name: 'medientechnik-figma-weihnachtsbuch-plakat',
+    component: () => import('@/components/views/Medientechnik/WeihnachtsplakatDemo.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    // Version 2 des animierten Plakats (Kopie von Version 1)
+    path: '/medientechnik/figma/weihnachtsbuch/plakat-v2',
+    name: 'medientechnik-figma-weihnachtsbuch-plakat-v2',
+    component: () => import('@/components/views/Medientechnik/WeihnachtsplakatDemoV2.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    // Version 3: Figuren nur mit den Animationen aus ihren SVG-Dateien
+    path: '/medientechnik/figma/weihnachtsbuch/plakat-v3',
+    name: 'medientechnik-figma-weihnachtsbuch-plakat-v3',
+    component: () => import('@/components/views/Medientechnik/WeihnachtsplakatDemoV3.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
     path: '/medientechnik/figma/plakatausstellung/:step([1-8])?',
     name: 'medientechnik-figma-plakatausstellung',
     component: () => import('@/components/views/Medientechnik/FigmaPlakatausstellung.vue'),

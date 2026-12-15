@@ -1,0 +1,45 @@
+<svg width="720" height="265" viewBox="0 0 720 265" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+@keyframes kf_eye_white_transform_0 {
+  0% {
+    transform: translateX(325px) translateY(163px) translateX(-13px) translateY(0px);
+  }
+  50.1% {
+    transform: translateX(325px) translateY(163px) translateX(10px) translateY(0px);
+  }
+  100% {
+    transform: translateX(325px) translateY(163px) translateX(-13px) translateY(0px);
+  }
+}
+#eye_white {
+  transform-origin: 0 0;
+  animation: kf_eye_white_transform_0 2s linear infinite;
+}
+</style>
+<g id="Kopf" clip-path="url(#clip0_4_30)">
+<g id="Group_246" transform="translate(292 90)">
+<path id="Vector" transform="translate(0 37)" d="M0 0H135V60.9775C135 107.15 112.5 131.491 67.5 134C22.5 131.491 0 107.15 0 60.9775V0Z" fill="#ECEAE1"/>
+<path id="Vector_2" transform="matrix(1 0 0 -1 0 62)" d="M0 0H135V28.2135C135 49.5768 112.5 60.839 67.5 62C22.5 60.839 0 49.5768 0 28.2135V0Z" fill="#ECEAE1"/>
+</g>
+<g id="Group_247" transform="translate(289 157)">
+<rect id="Rectangle_1" transform="translate(34 13)" width="15" height="46" fill="#8D51B2"/>
+<rect id="Rectangle_2" transform="translate(96 13)" width="15" height="46" fill="#8D51B2"/>
+<path id="Vector_3" transform="translate(30 42)" d="M0 0H85V22.7528C85 39.9813 70.8333 49.0637 42.5 50C14.1667 49.0637 0 39.9813 0 22.7528V0Z" fill="black"/>
+<path id="Vector_4" transform="matrix(1 0 0 -1 56 47)" d="M0 0H33V4.55056C33 7.99625 27.5 9.81273 16.5 10C5.5 9.81273 0 7.99625 0 4.55056V0Z" fill="#BD1610"/>
+<path id="Vector_5" transform="translate(60 88)" d="M0 0H26V3.64045C26 6.397 21.6667 7.85019 13 8C4.33333 7.85019 0 6.397 0 3.64045V0Z" fill="#BD1610"/>
+<ellipse id="Ellipse_6" transform="translate(22)" cx="17" cy="9" rx="17" ry="9" fill="black"/>
+<ellipse id="Ellipse_5" transform="translate(89)" cx="17" cy="9" rx="17" ry="9" fill="black"/>
+<ellipse id="Ellipse_7" transform="translate(119 31)" cx="11.5" cy="13" rx="11.5" ry="13" fill="#BD1610"/>
+<ellipse id="Ellipse_8" transform="translate(0 31)" cx="11.5" cy="13" rx="11.5" ry="13" fill="#BD1610"/>
+</g>
+<g id="eye_white" transform="translate(325 163)">
+<circle id="Ellipse_11" transform="translate(68)" cx="2.5" cy="2.5" r="2.5" fill="white"/>
+<circle id="Ellipse_12" cx="2.5" cy="2.5" r="2.5" fill="white"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_4_30">
+<rect width="720" height="265" fill="white"/>
+</clipPath>
+</defs>
+</svg>

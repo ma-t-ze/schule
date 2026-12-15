@@ -57,7 +57,7 @@ async function copyDemoLink() {
         <Button :label="copied ? 'Kopiert ✓' : 'Link kopieren'" size="small" outlined @click="copyDemoLink" />
         <Button label="Neu abspielen" size="small" text @click="demoKey++" />
       </div>
-      <div class="demo-frame" :style="{ aspectRatio: shown.ratio || '16 / 9' }">
+      <div class="demo-frame" :style="{ aspectRatio: shown.ratio || '16 / 9', width: shown.width ? `min(100%, ${shown.width})` : null }">
         <iframe :key="`${shown.url}-${demoKey}`" :src="shown.url" :title="shown.title" loading="lazy" />
       </div>
     </template>

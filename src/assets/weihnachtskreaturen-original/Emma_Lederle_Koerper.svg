@@ -1,0 +1,51 @@
+<svg width="720" height="180" viewBox="0 0 720 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+@keyframes kf_Group_251_transform_0 {
+  0% {
+    transform: translateY(0px) translateX(0px) translateY(-30px);
+  }
+  49.99% {
+    transform: translateY(0px) translateX(0px) translateY(5px);
+  }
+  100% {
+    transform: translateY(0px) translateX(0px) translateY(-30px);
+  }
+}
+#Group_251 {
+  transform-origin: 0 0;
+  animation: kf_Group_251_transform_0 2s linear infinite;
+}
+</style>
+<g id="Koerper" clip-path="url(#clip0_4_244)">
+<g id="Group_245" transform="translate(292)">
+<path id="Vector" d="M13.3128 0H123.687L137 177H0L13.3128 0Z" fill="black"/>
+<ellipse id="Ellipse_1" transform="translate(59.6929 14)" cx="8.80714" cy="9" rx="8.80714" ry="9" fill="white"/>
+<ellipse id="Ellipse_2" transform="translate(59.6929 41)" cx="8.80714" cy="9" rx="8.80714" ry="9" fill="white"/>
+</g>
+<g id="Group_243" transform="translate(199 -3)">
+<ellipse id="Ellipse_3" transform="translate(43 81)" cx="20.5" cy="20" rx="20.5" ry="20" fill="black"/>
+<path id="Vector_1" transform="translate(25.1317) rotate(16.1594)" d="M78.515 0C65.515 2.08854 33.015 16.1862 7.01499 55.8685C-18.985 95.5509 33.515 92.9402 63.015 86.6746" stroke="black" stroke-width="40"/>
+</g>
+<g id="Group_244" transform="translate(422 -3)">
+<ellipse id="Ellipse_4" transform="matrix(-1 0 0 1 61.5447 81)" cx="20.5" cy="20" rx="20.5" ry="20" fill="black"/>
+<path id="Vector_2" transform="matrix(-0.960491 0.278311 0.278311 0.960491 75.4129 0)" d="M78.515 0C65.515 2.08854 33.015 16.1862 7.01499 55.8685C-18.985 95.5509 33.515 92.9402 63.015 86.6746" stroke="black" stroke-width="40"/>
+</g>
+<g id="Group_250" transform="translate(287 27)">
+<g id="Group_252" transform="translate(5 66)">
+<rect id="Rectangle_3" width="141" height="60" fill="#8D51B2"/>
+<rect id="Rectangle_5" transform="translate(59)" width="23" height="60" fill="#E4B23E"/>
+</g>
+<g id="Group_251">
+<path id="Ellipse_10" transform="translate(93.3856 0.208099) rotate(33.4234)" d="M12 5C12.1879 5 13.9443 5.37539 15.9453 9.71094C17.7502 13.6217 19 19.3756 19 26C19 32.6244 17.7502 38.3783 15.9453 42.2891C13.9443 46.6246 12.1879 47 12 47C11.8121 47 10.0557 46.6246 8.05469 42.2891C6.24977 38.3783 5 32.6244 5 26C5 19.3756 6.24977 13.6217 8.05469 9.71094C10.0557 5.37539 11.8121 5 12 5Z" stroke="#F4C557" stroke-width="10"/>
+<path id="Ellipse_9" transform="translate(37 15.0163) rotate(-38.7322)" d="M12 5C12.1879 5 13.9443 5.37539 15.9453 9.71094C17.7502 13.6217 19 19.3756 19 26C19 32.6244 17.7502 38.3783 15.9453 42.2891C13.9443 46.6246 12.1879 47 12 47C11.8121 47 10.0557 46.6246 8.05469 42.2891C6.24977 38.3783 5 32.6244 5 26C5 19.3756 6.24977 13.6217 8.05469 9.71094C10.0557 5.37539 11.8121 5 12 5Z" stroke="#F4C557" stroke-width="10"/>
+<rect id="Rectangle_4" transform="translate(0 28)" width="151" height="38" fill="#A165C6"/>
+<rect id="Rectangle_6" transform="translate(64 28)" width="23" height="38" fill="#F4C557"/>
+</g>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_4_244">
+<rect width="720" height="180" fill="white"/>
+</clipPath>
+</defs>
+</svg>

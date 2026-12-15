@@ -1,0 +1,252 @@
+<svg width="720" height="180" viewBox="0 0 720 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+<style>
+@keyframes kf_Hair_Back_transform_0 {
+  0% {
+    transform: translateX(296.804px) translateY(-98.397px) translateX(0px) translateY(0px);
+  }
+  41.67% {
+    transform: translateX(296.804px) translateY(-98.397px) translateX(-2.802px) translateY(0px);
+  }
+  100% {
+    transform: translateX(296.804px) translateY(-98.397px) translateX(0px) translateY(0px);
+  }
+}
+#Hair_Back {
+  transform-origin: 0 0;
+  animation: kf_Hair_Back_transform_0 3.6s linear infinite;
+}
+@keyframes kf_Arm_L_transform_0 {
+  0% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(382.824px) translateY(19.839px) translate(17.524px, 15.46px) rotate(0rad) translate(-17.524px, -15.46px);
+  }
+  41.67% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(382.824px) translateY(19.839px) translate(17.524px, 15.46px) rotate(-0.262rad) translate(-17.524px, -15.46px);
+  }
+  100% {
+    transform: translateX(382.824px) translateY(19.839px) translate(17.524px, 15.46px) rotate(0rad) translate(-17.524px, -15.46px);
+  }
+}
+#Arm_L {
+  transform-origin: 0 0;
+  animation: kf_Arm_L_transform_0 3.6s linear infinite;
+}
+@keyframes kf_Hand_L_transform_0 {
+  0% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(25.873px) translateY(110.161px) translate(24.698px, 4.444px) rotate(0rad) translate(-24.698px, -4.444px);
+  }
+  50% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(25.873px) translateY(110.161px) translate(24.698px, 4.444px) rotate(-0.262rad) translate(-24.698px, -4.444px);
+  }
+  100% {
+    transform: translateX(25.873px) translateY(110.161px) translate(24.698px, 4.444px) rotate(0rad) translate(-24.698px, -4.444px);
+  }
+}
+#Hand_L {
+  transform-origin: 0 0;
+  animation: kf_Hand_L_transform_0 3.6s linear infinite;
+}
+@keyframes kf_Arm_R_transform_0 {
+  0% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(337.618px) translateY(19.839px) translate(-17.524px, 15.46px) rotate(0rad) translate(17.524px, -15.46px) rotate(3.142rad) scaleY(-1) skewX(0rad);
+  }
+  41.67% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(337.618px) translateY(19.839px) translate(-17.524px, 15.46px) rotate(0.262rad) translate(17.524px, -15.46px) rotate(3.142rad) scaleY(-1) skewX(0rad);
+  }
+  100% {
+    transform: translateX(337.618px) translateY(19.839px) translate(-17.524px, 15.46px) rotate(0rad) translate(17.524px, -15.46px) rotate(3.142rad) scaleY(-1) skewX(0rad);
+  }
+}
+#Arm_R {
+  transform-origin: 0 0;
+  animation: kf_Arm_R_transform_0 3.6s linear infinite;
+}
+@keyframes kf_Hand_L_2_transform_0 {
+  0% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(25.873px) translateY(110.161px) translate(24.698px, 4.444px) rotate(0rad) translate(-24.698px, -4.444px);
+  }
+  50% {
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+    transform: translateX(25.873px) translateY(110.161px) translate(24.698px, 4.444px) rotate(-0.262rad) translate(-24.698px, -4.444px);
+  }
+  100% {
+    transform: translateX(25.873px) translateY(110.161px) translate(24.698px, 4.444px) rotate(0rad) translate(-24.698px, -4.444px);
+  }
+}
+#Hand_L_2 {
+  transform-origin: 0 0;
+  animation: kf_Hand_L_2_transform_0 3.6s linear infinite;
+}
+@keyframes kf_Hair_Front_transform_0 {
+  0% {
+    transform: translateX(311.375px) translateY(-102.102px) translateX(0px) translateY(0px);
+  }
+  41.67% {
+    transform: translateX(311.375px) translateY(-102.102px) translateX(-2.803px) translateY(0px);
+  }
+  100% {
+    transform: translateX(311.375px) translateY(-102.102px) translateX(0px) translateY(0px);
+  }
+}
+#Hair_Front {
+  transform-origin: 0 0;
+  animation: kf_Hair_Front_transform_0 3.6s linear infinite;
+}
+</style>
+<g id="Koerper" clip-path="url(#clip0_1_19)">
+<rect width="720" height="180" id="Koerper_bg_0" fill="white">
+</rect>
+<rect id="BG_color" width="720" height="180" fill="#6F9A6F"/>
+<g id="Hair_Back" transform="translate(296.804 -98.3967)">
+<path id="Vector_15" d="M7.69641 57.8967L18.1964 29.8967C25.8631 26.23 46.6813 28.537 48.6964 9.89671C50.6964 -8.6033 66.1964 1.39671 98.6964 18.8967C124.696 32.8967 123.53 76.3968 119.696 96.3968C117.296 111.597 125.525 151.897 122.696 173.397C120.196 192.397 84.6964 208.897 59.6964 234.897C62.3631 229.063 62.8964 216.297 43.6964 211.897C24.4964 207.497 18.1964 186.397 18.1964 177.897C18.1964 167.897 6.49641 161.097 1.69641 143.897C-4.30358 122.397 7.69641 97.8968 5.69641 86.3968C-4.30359 69.5968 2.86307 60.3967 7.69641 57.8967Z" fill="url(#paint0_linear_1_19)"/>
+<path id="Vector_16" transform="translate(9.78479 0.372208)" d="M15.9116 168.025C15.1116 186.424 36.2449 204.691 46.9116 211.525C62.2449 201.191 93.0116 178.025 93.4116 168.025C93.9116 155.525 107.412 133.025 102.912 70.5245C98.4116 8.02451 66.4116 14.0245 52.4116 3.5245C41.2116 -4.8755 39.0783 3.69117 39.4116 9.0245C32.0783 17.8578 16.3116 38.7245 11.9116 51.5245C6.41162 67.5245 3.91161 73.5245 0.411607 115.024C-3.08839 156.525 16.9116 145.025 15.9116 168.025Z" fill="url(#paint1_linear_1_19)"/>
+</g>
+<g id="Neck" transform="translate(340 -15)">
+<path id="Rectangle_2" transform="translate(8)" d="M3 0H22L25 27H0L3 0Z" fill="url(#paint2_radial_1_19)"/>
+<ellipse id="Ellipse_11" transform="translate(0 15)" cx="20.5" cy="16" rx="20.5" ry="16" fill="#FFD5BC"/>
+</g>
+<g id="Arm_L" transform="translate(382.824 19.8393)">
+<path id="Hand_L" transform="translate(25.8726 110.161)" d="M0.303514 26.5C4.30346 23 9.30354 16 11.8035 9.5L37.3035 0C39.7035 1.6 43.6369 6.66667 45.3035 9C58.3035 11.5 61.3035 6.5 60.3035 13C59.5035 18.2 49.1368 17.6667 44.3035 17C53.3035 24 66.8035 27.5 59.8035 31C54.2035 33.8 44.1369 26.8333 39.8035 23C51.3035 40.5 52.3035 39.8571 47.8035 40.5C40.8036 41.5 34.6368 32.5 31.8035 27L28.3035 27.5C32.3035 42.5 33.8035 42 31.3035 44C24.5035 47.2 18.1369 32 15.8035 24H13.8035C6.80351 35 -1.72285 28.2731 0.303514 26.5Z" fill="url(#paint3_radial_1_19)"/>
+<g id="Upper_Arm_L">
+<path id="Rectangle_3" transform="translate(29.7363 109.677) rotate(-20.1131)" d="M0 8.32692C0 3.72809 3.72809 0 8.32692 0H31.6362C36.2351 0 39.9632 3.72809 39.9632 8.32692C39.9632 12.9258 36.2351 16.6538 31.6362 16.6538H8.32693C3.72809 16.6538 0 12.9258 0 8.32692Z" fill="white"/>
+<ellipse id="Ellipse_14" transform="translate(26.176 98.7808) rotate(-47.4282)" cx="14" cy="8.13339" rx="14" ry="8.13339" fill="#FF5C5C"/>
+<circle id="Ellipse_15" transform="translate(0 9.62848) rotate(-20.1131)" cx="14" cy="14" r="14" fill="#FF5C5C"/>
+<rect id="Rectangle_4" transform="translate(5.1582 23.7138) rotate(-20.1131)" width="28" height="91" fill="#FF5C5C"/>
+<path id="Vector_8" transform="translate(28.176 106.161)" d="M0 0C0.833333 1.16667 3.3 3.4 6.5 3" stroke="white"/>
+<path id="Vector_9" transform="translate(68.676 97.1607)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_11" transform="translate(73.9349 103.717) rotate(103.874)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_12" transform="translate(73.1538 110.24) rotate(103.874)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_13" transform="translate(56.1538 119.24) rotate(103.874)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_14" transform="translate(41.7223 124.637) rotate(-101.803)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_10" transform="translate(31.426 116.161) rotate(29.999)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_11_2" transform="translate(29.676 83.2525)" d="M11.5 0.40823C8.3 2.40823 3.33333 8.90823 1.5 11.9082L0 7.40823C5.16667 4.24156 14.7 -1.59177 11.5 0.40823Z" fill="#FF0000"/>
+</g>
+</g>
+<g id="Arm_R" transform="matrix(-1 0 0 1 337.618 19.8393)">
+<path id="Hand_L_2" transform="translate(25.8726 110.161)" d="M0.303514 26.5C4.30346 23 9.30354 16 11.8035 9.5L37.3035 0C39.7035 1.6 43.6369 6.66667 45.3035 9C58.3035 11.5 61.3035 6.5 60.3035 13C59.5035 18.2 49.1368 17.6667 44.3035 17C53.3035 24 66.8035 27.5 59.8035 31C54.2035 33.8 44.1369 26.8333 39.8035 23C51.3035 40.5 52.3035 39.8571 47.8035 40.5C40.8036 41.5 34.6368 32.5 31.8035 27L28.3035 27.5C32.3035 42.5 33.8035 42 31.3035 44C24.5035 47.2 18.1369 32 15.8035 24H13.8035C6.80351 35 -1.72285 28.2731 0.303514 26.5Z" fill="url(#paint4_radial_1_19)"/>
+<g id="Upper_Arm_L_2">
+<path id="Rectangle_3_2" transform="translate(29.7363 109.677) rotate(-20.1131)" d="M0 8.32692C0 3.72809 3.72809 0 8.32692 0H31.6362C36.2351 0 39.9632 3.72809 39.9632 8.32692C39.9632 12.9258 36.2351 16.6538 31.6362 16.6538H8.32693C3.72809 16.6538 0 12.9258 0 8.32692Z" fill="white"/>
+<ellipse id="Ellipse_14_2" transform="translate(26.176 98.7808) rotate(-47.4282)" cx="14" cy="8.13339" rx="14" ry="8.13339" fill="#FF5C5C"/>
+<circle id="Ellipse_15_2" transform="translate(0 9.62848) rotate(-20.1131)" cx="14" cy="14" r="14" fill="#FF5C5C"/>
+<rect id="Rectangle_4_2" transform="translate(5.1582 23.7138) rotate(-20.1131)" width="28" height="91" fill="#FF5C5C"/>
+<path id="Vector_8_2" transform="translate(28.176 106.161)" d="M0 0C0.833333 1.16667 3.3 3.4 6.5 3" stroke="white"/>
+<path id="Vector_9_2" transform="translate(68.676 97.1607)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_11_3" transform="translate(73.9349 103.717) rotate(103.874)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_12_2" transform="translate(73.1538 110.24) rotate(103.874)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_13_2" transform="translate(56.1538 119.24) rotate(103.874)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_14_2" transform="translate(41.7223 124.637) rotate(-101.803)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_10_2" transform="translate(31.426 116.161) rotate(29.999)" d="M2.5 0C2.66667 1.16667 2.4 3.7 0 4.5" stroke="white"/>
+<path id="Vector_11_4" transform="translate(29.676 83.2525)" d="M11.5 0.40823C8.3 2.40823 3.33333 8.90823 1.5 11.9082L0 7.40823C5.16667 4.24156 14.7 -1.59177 11.5 0.40823Z" fill="#FF0000"/>
+</g>
+</g>
+<g id="Torso" transform="translate(304.961 -3)">
+<path id="Vector" transform="translate(19.0387 26)" d="M4.92647 50.6982C-6.3001 34.3953 4.25822 10.7692 10.9407 0H61.0593C67.7418 10.7692 78.3001 34.3953 67.0735 50.6982C66.7394 56.1657 66.2716 68.0947 67.0735 72.071C68.0759 77.0414 72.5866 84 61.0593 84H10.9407C-0.58657 84 3.92408 77.0414 4.92647 72.071C5.72838 68.0947 5.2606 56.1657 4.92647 50.6982Z" fill="#FF5C5C"/>
+<path id="Vector_2" transform="translate(19.0387 34.2044)" d="M6.5 0C2.07631 9.38545 -1.7939 22.054 0.878661 33.2956" stroke="#FF0000" stroke-linecap="round"/>
+<g id="Belt" transform="translate(22.0387 110)">
+<path id="Rectangle_5" d="M3.19355 0H62.8065L66 19H0L3.19355 0Z" fill="url(#paint5_linear_1_19)"/>
+<rect id="Rectangle_6" transform="translate(20)" width="26" height="19" fill="url(#paint6_linear_1_19)"/>
+<rect id="Rectangle_7" transform="translate(24 3)" width="18" height="13" fill="black"/>
+</g>
+<g id="Vector_3" transform="translate(24.0387 68.7137)">
+<path d="M52 11.2864L61.5 13.2864L62 7.78635C62 7.78635 63.7136 5.76412 64.5 4.28635C65.2865 2.80857 66 0.286346 66 0.286346C64.4 1.48635 55.8333 10.6197 52 11.2864Z" id="Vector_3_bg_0" fill="#FF0000">
+</path>
+<path d="M10 11.2864L0.5 13.2864L0 7.78636C1.6 8.98636 6.16667 10.6197 10 11.2864Z" fill="#FF0000"/>
+<path d="M18 0.234446C28 -1.16997 36.2665 3.83003 36.2665 12.6921C31.5 7.13355 26 3.33003 18 0.234446Z" fill="#FF0000"/>
+</g>
+<g id="Collar">
+<path id="Vector_21" transform="translate(15.0387 1.39209)" d="M4.5 2.10791C4 0.94124 2.4 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_22" transform="translate(16.911 6.21277) rotate(-179.124)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_27" transform="translate(6.98191 27.2497) rotate(149.162)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_28" transform="translate(25.0206 33.8099) rotate(149.162)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_29" transform="translate(25.0387 37.707) rotate(-32.6397)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_30" transform="translate(39.0387 39.3152) rotate(-22.0926)" d="M6.15559 1.3199C5.47163 0.589371 3.28298 -0.621214 0 0.380649" stroke="white"/>
+<path id="Vector_25" transform="translate(1.12021 21.516) rotate(-31.1086)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_26" transform="translate(45.568 13.2133) rotate(57.5008)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_23" transform="translate(15.821 7.46799) rotate(149.336)" d="M6.87308 1.70661C6.1094 0.762048 3.66564 -0.803221 0 0.492174" stroke="white"/>
+<path id="Vector_24" transform="translate(26.1445) rotate(31.6425)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_31" transform="translate(58.5113 22.1511) rotate(-90.7994)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_32" transform="translate(54.5279 20.0634) rotate(84.836)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_33" transform="translate(66.3067 8.03973) rotate(87.5976)" d="M6.87308 2.10791C6.1094 0.94124 3.66564 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_35" transform="translate(64.506 10.0102) rotate(56.4744)" d="M4.25091 2.10791C3.77859 0.94124 2.26715 -0.992094 0 0.607906" stroke="white"/>
+<path id="Vector_34" transform="translate(70.0387 9.46512) rotate(-70.16)" d="M6.87308 2.32024C6.1094 1.03605 3.66564 -1.09203 0 0.669143" stroke="white"/>
+<path id="Vector_4" transform="translate(4.03867 1)" d="M11.3644 5.26468C19.2897 -10.0421 40.4237 11.6425 50 24.3981C59.5763 11.6425 80.7103 -10.0421 88.6356 5.26468C94.7446 11.6425 104.981 24.2974 97.0561 23.8946C99.0374 26.0765 102.009 30.541 98.0468 30.9438C93.0935 31.4473 52.4767 39 50 39C47.5233 39 6.9065 31.4473 1.95323 30.9438C-2.00939 30.541 0.962565 26.0765 2.94387 23.8946C-4.98137 24.2974 5.2554 11.6425 11.3644 5.26468Z" fill="white"/>
+</g>
+</g>
+<g id="Hip" transform="translate(315 126)">
+<path id="Vector_5" d="M82.4999 10C83.9999 18.5 89 32.5 90 54H51L50.9999 47C50.9999 47 47.5459 47.5 44.9999 47.5C42.454 47.5 38.9999 47 38.9999 47L39 54H0C1 32.5 5.99995 18.5 7.49995 10C6.83328 7 6.79995 0.8 11.9999 0H77.9999C83.1999 0.8 83.1666 7 82.4999 10Z" fill="#FF5C5C"/>
+<path id="Vector_37" transform="translate(51 43)" d="M8 0C6.4 1.2 2 3.16667 0 4V8.5C4.4 6.5 7.16667 2 8 0Z" fill="#FF0000"/>
+<path id="Vector_38" transform="matrix(-1 0 0 1 39 43)" d="M8 0C6.4 1.2 2 3.16667 0 4V8.5C4.4 6.5 7.16667 2 8 0Z" fill="#FF0000"/>
+<path id="Vector_20" transform="translate(65 10)" d="M0 3C7.6 2.6 14.8333 0.833333 17.5 0C18 1.83333 18.9 5.5 18.5 5.5L0 3Z" fill="#FF0000"/>
+</g>
+<g id="Hair_Front" transform="translate(311.375 -102.102)">
+<path id="Vector_2_2" transform="translate(32.9949)" d="M14.1305 9.60216C7.73051 -0.397842 0.130526 7.60215 1.63051 12.1022C-0.0361508 9.26882 -1.86947 3.20215 4.13053 1.60215C11.6305 -0.397854 39.893 -4.08286 57.1305 16.6021C74.6305 37.6022 72.57 43.5552 78.6305 57.1022C87.1305 76.1022 77.7648 89.9604 76.6305 99.6022C75.6305 108.102 81.1305 112.102 78.6305 125.602C76.4284 137.493 64.6305 140.102 62.1305 160.602C60.0646 177.543 62.1305 180.102 62.1305 180.102C62.1305 180.102 41.6305 169.102 45.6305 144.102C47.8314 130.346 41.0589 122.492 42.1305 108.602C43.136 95.57 45.6305 85.1022 50.1305 76.1022C53.3805 69.6022 58.6305 66.1022 58.6305 66.1022C57.1305 63.6022 55.8147 63.1022 54.1305 59.1021C50.1305 49.6021 51.0834 38.729 40.1305 33.6021C16.6305 22.6021 22.1305 22.1022 14.1305 9.60216Z" fill="url(#paint7_linear_1_19)"/>
+<path id="Vector_5_2" transform="translate(76.1254 66.1022)" d="M0 34C2 14 6 7 15.5 0C25.5 6.5 22 25 0 34Z" fill="#C9894D"/>
+<path id="Vector_17" transform="translate(8.62537 37.6022)" d="M6.5 26C4.5 23.6 1.33333 13.6667 0 9L7.5 0L6.5 26Z" fill="#CD998B"/>
+<path id="Vector_6" transform="translate(0 8.7643)" d="M13.1254 6.83787C25.1254 -3.56213 32.6254 0.171209 34.6254 3.33788C33.1254 3.00454 26.4254 7.93787 21.6254 22.3379C16.8254 36.7379 5.95872 41.3379 0.125393 42.8379C-0.541274 35.1712 1.12539 17.2379 13.1254 6.83787Z" fill="url(#paint8_linear_1_19)"/>
+<path id="Vector_4_2" transform="translate(75.0095 76.1022)" d="M20.1159 104C20.1159 104 -0.384146 93 3.61585 68C5.81679 54.2441 -0.95578 46.3896 0.115854 32.5C1.12134 19.4678 3.61585 9 8.11585 0" stroke="#6A5749" stroke-linecap="round"/>
+<path id="Vector_3_2" transform="translate(34.4337 4.79526)" d="M0.191648 7.3069C-1.30834 2.80688 6.29165 -5.1931 12.6916 4.8069C20.6916 17.3069 15.1917 17.8069 38.6917 28.8069C49.6445 33.9338 48.6917 44.8069 52.6917 54.3069C56.3371 62.9649 67.6917 66.3069 60.6917 79.8069" stroke="#6A5749" stroke-linecap="round"/>
+<path id="Vector_7" transform="translate(0.125366 12.0865)" d="M34.5 0.015686C33 -0.317647 26.3 4.61567 21.5 19.0157C16.7 33.4157 5.83332 38.0157 0 39.5157" stroke="#6A5749" stroke-linecap="round"/>
+</g>
+<g id="Leg_L" transform="translate(983 178)">
+<path id="Vector_39" d="M0 0H39C43.5 48.5 34 79 39 85.5C43 90.7 42.3333 97.6667 41.5 100.5C43.5 106.5 40.6667 112 39 114H12C2.8 112.8 5.5 105.667 8.5 100.5C0.9 96.1 4.33333 87.5 6.5 85.5L0 0Z" fill="#FF5C5C"/>
+<path id="Vector_40" transform="translate(10 114)" d="M25.875 38.5L29.5 0H0L4 39.5938C-0.375 48.7812 3.27083 66.026 5.64062 73.5H13.2969V61.4688L19.8594 73.5H53C53 71.5 51.3594 66.7188 43.9219 63.6562C36.4844 60.5938 28.7917 45.6094 25.875 38.5Z" fill="white"/>
+<path id="Vector_41" transform="translate(4 94.5)" d="M15.5 4.5L4.5 6C2.5 5.6 0.5 2.5 0 0C4.4 2.8 12.1667 4.16667 15.5 4.5Z" fill="#FF0000"/>
+</g>
+<g id="Leg_R" transform="matrix(-1 0 0 1 971 178)">
+<path id="Vector_39_2" d="M0 0H39C43.5 48.5 34 79 39 85.5C43 90.7 42.3333 97.6667 41.5 100.5C43.5 106.5 40.6667 112 39 114H12C2.8 112.8 5.5 105.667 8.5 100.5C0.9 96.1 4.33333 87.5 6.5 85.5L0 0Z" fill="#FF5C5C"/>
+<path id="Vector_40_2" transform="translate(10 114)" d="M25.875 38.5L29.5 0H0L4 39.5938C-0.375 48.7812 3.27083 66.026 5.64062 73.5H13.2969V61.4688L19.8594 73.5H53C53 71.5 51.3594 66.7188 43.9219 63.6562C36.4844 60.5938 28.7917 45.6094 25.875 38.5Z" fill="white"/>
+<path id="Vector_41_2" transform="translate(4 94.5)" d="M15.5 4.5L4.5 6C2.5 5.6 0.5 2.5 0 0C4.4 2.8 12.1667 4.16667 15.5 4.5Z" fill="#FF0000"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_1_19" x1="61.6481" y1="0.396713" x2="61.6481" y2="234.897" gradientUnits="userSpaceOnUse">
+<stop stop-color="#CE9A8B"/>
+<stop offset="1" stop-color="#F7DF8E"/>
+</linearGradient>
+<linearGradient id="paint1_linear_1_19" x1="51.9143" y1="79.0245" x2="51.9143" y2="211.525" gradientUnits="userSpaceOnUse">
+<stop stop-color="#C9894C"/>
+<stop offset="1" stop-color="#F8CC4F"/>
+</linearGradient>
+<radialGradient id="paint2_radial_1_19" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(13 2) rotate(90) scale(31 39.6979)">
+<stop offset="0.346154" stop-color="#FFB18A"/>
+<stop offset="0.346254" stop-color="#FFD5BC"/>
+</radialGradient>
+<radialGradient id="paint3_radial_1_19" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(26.3035 2) rotate(63.435) scale(22.3607 42.3676)">
+<stop offset="0.504608" stop-color="#A7F0FF"/>
+<stop offset="0.504708" stop-color="white"/>
+</radialGradient>
+<radialGradient id="paint4_radial_1_19" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(26.3035 2) rotate(63.435) scale(22.3607 42.3676)">
+<stop offset="0.504608" stop-color="#A7F0FF"/>
+<stop offset="0.504708" stop-color="white"/>
+</radialGradient>
+<linearGradient id="paint5_linear_1_19" x1="5.5" y1="9.5" x2="68.5" y2="9.5" gradientUnits="userSpaceOnUse">
+<stop offset="0.706731"/>
+<stop offset="0.706831" stop-color="#666666"/>
+<stop offset="0.836538" stop-color="#666666"/>
+<stop offset="0.836638"/>
+</linearGradient>
+<linearGradient id="paint6_linear_1_19" x1="3" y1="1" x2="19.5" y2="14" gradientUnits="userSpaceOnUse">
+<stop offset="0.379808" stop-color="#ECA32E"/>
+<stop offset="0.379908" stop-color="#FFC92A"/>
+<stop offset="0.692308" stop-color="#FFC92A"/>
+<stop offset="0.692408" stop-color="#ECA32E"/>
+</linearGradient>
+<linearGradient id="paint7_linear_1_19" x1="41.0813" y1="0" x2="41.0813" y2="180.102" gradientUnits="userSpaceOnUse">
+<stop stop-color="#CD998B"/>
+<stop offset="1" stop-color="#FAE48E"/>
+</linearGradient>
+<linearGradient id="paint8_linear_1_19" x1="17.0627" y1="3.12782e-09" x2="17.0627" y2="154.838" gradientUnits="userSpaceOnUse">
+<stop stop-color="#CD9A8B"/>
+<stop offset="1" stop-color="#F8E08E"/>
+</linearGradient>
+<clipPath id="clip0_1_19">
+<rect width="720" height="180" fill="white"/>
+</clipPath>
+</defs>
+</svg>

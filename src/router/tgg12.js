@@ -1,6 +1,27 @@
 // Routen: 3TGG1/2
 export default [
   {
+    // Nur die 3D-Fluchtpunkt-Erklärung: interaktive Demo im Unterrichtsbaukasten
+    path: '/3tgg12/fluchtpunkt',
+    name: '3tgg12-fluchtpunkt',
+    component: () => import('@/components/views/TGG12/FluchtpunktDemo.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    // Nur die Beobachter-Ansicht mit eigenen Reglern: interaktive Demo im Unterrichtsbaukasten
+    path: '/3tgg12/beobachter',
+    name: '3tgg12-beobachter',
+    component: () => import('@/components/views/TGG12/BeobachterDemo.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
+    // Schattenfall eines drehbaren Quaders: interaktive Demo im Unterrichtsbaukasten
+    path: '/3tgg12/schattenfall',
+    name: '3tgg12-schattenfall',
+    component: () => import('@/components/views/TGG12/SchattenfallDemo.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
     path: '/3tgg12_Admin/raeumliche-darstellung',
     name: '3tgg12-admin-raeumliche-darstellung',
     component: () => import('@/components/views/TGG12/RaeumlicheDarstellung.vue'),
@@ -13,9 +34,33 @@ export default [
     meta: { requiresAuth: true }
   },
   {
+    path: '/3tgg12/grundlagen-zweipunktperspektive',
+    name: '3tgg12-grundlagen-zweipunktperspektive',
+    component: () => import('@/components/views/TGG12/ZweipunktperspektiveArbeitsblatt.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/3tgg12/einpunktperspektive-produktdesign',
     name: '3tgg12-einpunktperspektive-produktdesign',
     component: () => import('@/components/views/TGG12/EinpunktperspektiveProduktdesign.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/3tgg12/zweipunktperspektive-anwenden',
+    name: '3tgg12-zweipunktperspektive-anwenden',
+    component: () => import('@/components/views/TGG12/ZweipunktperspektiveAnwenden.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/3tgg12/zweipunktperspektive-anwenden-version-2',
+    name: '3tgg12-zweipunktperspektive-anwenden-version-2',
+    component: () => import('@/components/views/TGG12/ZweipunktperspektiveAnwendenV2.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/3tgg12/grundlagen-schattenkonstruktion',
+    name: '3tgg12-grundlagen-schattenkonstruktion',
+    component: () => import('@/components/views/TGG12/SchattenkonstruktionArbeitsblatt.vue'),
     meta: { requiresAuth: true }
   },
   {
