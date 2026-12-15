@@ -9,7 +9,7 @@ const props = defineProps({ posterOnly: { type: Boolean, default: false }, film:
 const emit = defineEmits(['status'])
 const poster = ref(null)
 const goldRain = ref(null)
-// Eigene Bilder (Upload); die Schülerfiguren kommen aus dem Ordner src/assets/weihnachtskreaturen
+// Eigene Bilder (Upload); die Schülerfiguren kommen aus dem Ordner src/assets/weihnachtskreaturen-original
 const library = ref({ kopf: [], koerper: [], beine: [] })
 const picks = ref({ kopf: 0, koerper: 0, beine: 0 })
 const movements = ref({ kopf: 'wackeln', koerper: 'pulsieren', beine: 'schweben' })
@@ -435,7 +435,7 @@ onBeforeUnmount(() => { clearTimers(); clearTimeout(burstTimer); cancelAnimation
       <div v-if="!posterOnly" class="figure-gallery-section">
         <h3>Schritt 1 – Figur aus einfachen geometrischen Formen entwerfen, zunächst zeichnerisch und anschließend in Figma umsetzen.</h3>
         <h3 class="animation-heading">Schritt 2 – Figur animieren.</h3>
-        <!-- Alle vollständigen Figuren aus src/assets/weihnachtskreaturen -->
+        <!-- Alle vollständigen Figuren aus src/assets/weihnachtskreaturen-original -->
         <div class="figure-gallery figure-gallery-animated" aria-label="Alle Weihnachtskreaturen">
           <figure v-for="figure in figures" :key="`${figure.first}-${figure.last}`" class="gallery-item">
             <div class="gallery-figure" role="img" :aria-label="`Figur von ${figure.first} ${figure.last}`">

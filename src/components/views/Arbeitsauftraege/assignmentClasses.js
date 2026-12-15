@@ -28,6 +28,7 @@ export const classes = [
     { title: 'Designvorlage A4', url: '/designvorlagen/a4/1bfd1-bpk', type: 'worksheet' },
     { title: 'Umfang Klassenarbeit 01', url: '/1bfd1/umfang-klassenarbeit-01', type: 'worksheet' },
     { title: 'Klassenarbeit 01', url: '/1bfd1/klassenarbeit-01', type: 'worksheet' },
+    { title: 'Kopfhörer freistellen und mit Farbe füllen', url: '/1bfd1/objekt-mit-farbe-fuellen', type: 'worksheet', lesson: 'Objekt in Photoshop mit Farbe füllen' },
     { title: 'Photoshop: Käfer retuschieren', url: '/1bfd1/kaefer-retuschieren', type: 'app' },
     { title: 'Kopierstempel in Photoshop', url: '/1bfd1/medientechnik/adobe-photoshop/mini-tutorials/kopierstempel', type: 'app' }
   ] },

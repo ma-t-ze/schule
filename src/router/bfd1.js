@@ -7,6 +7,12 @@ export default [
     meta: { requiresAuth: true }
   },
   {
+    path: '/1bfd1/objekt-mit-farbe-fuellen',
+    name: 'bfd1-objekt-mit-farbe-fuellen',
+    component: () => import('@/components/views/BFD1/ObjektMitFarbeFuellen.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/1bfd1/klassenarbeit-01',
     name: 'bfd1-klassenarbeit-01',
     component: () => import('@/components/views/BFD1/Klassenarbeit01.vue'),
