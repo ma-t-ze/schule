@@ -5,7 +5,7 @@ export const interactiveDemos = [
   {
     title: 'Marrakesch-Fliesen: Intro-Animation',
     url: '/material/unterrichtsbaukasten/interaktiv/marrakesch-fliesen.html',
-    description: 'Ein Start-up verkauft marokkanische Fliesen in Europa. Beim Öffnen der Homepage blendet der Schriftzug „MARRAKECH FORMS“ ein. Dann baut sich ein Raster aus weißen Linien auf, und Fliese für Fliese fahren von außen nach innen die Formen ein – Rot, Blau und Grün jeweils gleichzeitig. Zum Schluss erscheint der Untertitel „FLIESEN IN MAROKKANISCHER TRADITION“.'
+    description: 'Ein Start-up verkauft marokkanische Fliesen in Europa. Links stehen vier Fliesen zur Auswahl; rechts läuft die Intro-Animation der Homepage mit der gewählten Fliese in Endlosschleife. Der Schriftzug „MARRAKECH FORMS“ blendet ein, ein Raster aus weißen Linien baut sich auf, und Fliese für Fliese fahren von außen nach innen die Formen ein – alle Farbebenen einer Fliese gleichzeitig, jede aus ihrer eigenen Richtung. Zum Schluss erscheint der Untertitel „FLIESEN IN MAROKKANISCHER TRADITION“; dann beginnt die Animation von vorn.'
   },
   {
     title: 'Marrakesch-Fliesen: Intro-Animation Skizze',

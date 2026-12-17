@@ -8,11 +8,21 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@300..800&display=block" rel="stylesheet">
 <style>
-  /* Bühne 4000 × 2250 Einheiten, füllt das Fenster (wie „cover“); --u = 1 Einheit in Pixeln */
-  :root { --u: calc(max(100vw, 177.78vh) / 4000); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: #ffffff; overflow: hidden; }
-  .scene { position: fixed; left: 50%; top: 50%; width: calc(var(--u) * 4000); height: calc(var(--u) * 2250); transform: translate(-50%, -50%); }
+  body { display: grid; grid-template-columns: clamp(92px, 14vw, 210px) 1fr; font-family: system-ui, sans-serif; }
+
+  /* Auswahl der Fliese (links) */
+  .picker { display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 1.6vh, 16px); padding: clamp(8px, 1.6vw, 20px); background: #f6f3ee; border-right: 1px solid #e4ddd2; overflow-y: auto; }
+  .picker button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: clamp(4px, .6vw, 8px); border: 2px solid transparent; border-radius: 8px; background: transparent; color: #1f2433; font: inherit; font-size: clamp(11px, 1.1vw, 15px); font-weight: 600; cursor: pointer; }
+  .picker button img { display: block; width: 100%; max-width: min(150px, 18vh); aspect-ratio: 1; border-radius: 3px; box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+  .picker button:hover { background: rgb(0 0 0 / .05); }
+  .picker button[aria-pressed="true"] { border-color: #23588e; background: #fff; }
+  .picker button:focus-visible { outline: 3px solid #2f4bff; outline-offset: 2px; }
+
+  /* Bühne (rechts) 4000 × 2250 Einheiten, füllt die rechte Fläche (wie „cover“); --u = 1 Einheit in Pixeln */
+  .stage { position: relative; overflow: hidden; container-type: size; }
+  .scene { --u: calc(max(100cqw, 177.78cqh) / 4000); position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 4000); height: calc(var(--u) * 2250); transform: translate(-50%, -50%); }
 
   .wordmark { position: absolute; display: block; overflow: visible; will-change: transform, opacity; }
   .wordmark text { font-family: 'Google Sans Code', ui-monospace, monospace; font-weight: 700; fill: #1f2433; }
@@ -20,13 +30,18 @@
 
   /* Fliesenfeld: schneidet alles ab, was beim Einfahren übersteht */
   .band { position: absolute; overflow: hidden; background: #ffe7c8; contain: paint; }
+  .content { position: absolute; inset: 0; will-change: opacity; }
   .piece { position: absolute; width: 10%; height: 20%; background-size: 100% 100%; will-change: transform, opacity; backface-visibility: hidden; }
   .line { position: absolute; background: #ffffff; will-change: transform; }
   .line.h { left: 0; width: 100%; height: calc(var(--u) * 5); margin-top: calc(var(--u) * -2.5); transform-origin: 50% 50%; }
   .line.v { top: 0; height: 100%; width: calc(var(--u) * 5); margin-left: calc(var(--u) * -2.5); transform-origin: 50% 50%; }
   .lines { position: absolute; inset: 0; will-change: opacity; }
 
-  .controls { position: fixed; right: 14px; bottom: 14px; display: flex; gap: 8px; }
+  /* Ohne gewählte Fliese: rechte Fläche leer, nur ein Hinweis */
+  .stage.empty .scene, .stage.empty .controls { visibility: hidden; }
+  .hint { position: absolute; inset: 0; display: none; place-items: center; margin: 0; color: #8a8f99; font-size: clamp(13px, 1.4vw, 18px); }
+  .stage.empty .hint { display: grid; }
+  .controls { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
   .controls button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid rgb(0 0 0 / .15); background: rgb(255 255 255 / .85); color: #222; font-size: 18px; line-height: 1; cursor: pointer; }
   .controls button:hover { background: #fff; }
   .controls button:focus-visible { outline: 3px solid #2f4bff; outline-offset: 2px; }
@@ -34,73 +49,131 @@
 </head>
 <body>
 <!-- Story: Ein Start-up vertreibt marokkanische Fliesen in Europa; Intro-Animation der Homepage.
+     Links werden vier Fliesen zur Auswahl angeboten (Ergebnisse „Ergebniss_Fliese_1–4.svg“ aus Figma),
+     rechts läuft die Animation mit der gewählten Fliese in Endlosschleife.
      Ablauf: 0) Schriftzug „MARRAKECH FORMS“ blendet ein; der Untertitel erst ganz am Ende
-             1) weißes Linienraster baut sich im Fliesenfeld auf
-             2) Fliese für Fliese von außen nach innen; pro Fliese kommen Rot, Blau und Grün gleichzeitig.
-     Fliese: 200 × 200 Einheiten (Vorlage „Frame 15.svg“). Die roten Ecksterne sind angeschnitten
-     und ergänzen sich mit den Nachbarfliesen zu ganzen Sternen.
+             1) beiger Hintergrund des Fliesenfelds blendet ein, dann baut sich das weiße Linienraster auf
+             2) Fliese für Fliese von außen nach innen; pro Fliese kommen alle Farbebenen gleichzeitig,
+                jede Ebene aus ihrer eigenen Richtung
+             3) fertiges Bild bleibt stehen, blendet aus, kurze Pause, von vorn
+     Fliese: 200 × 200 Einheiten. Angeschnittene Eckformen ergänzen sich mit den Nachbarfliesen.
      Technik: Fliesen und Linien sind eigene HTML-Ebenen und werden nur über transform/opacity bewegt,
-     damit die Grafikkarte die Bewegung übernimmt und nichts ruckelt. -->
-<div class="scene" aria-hidden="true">
-  <svg class="wordmark" id="wordmark"><text id="wordmarkText" dominant-baseline="middle" font-size="170" lengthAdjust="spacing">MARRAKECH FORMS</text></svg>
-  <svg class="wordmark subtitle" id="subtitle"><text id="subtitleText" dominant-baseline="middle" font-size="80" lengthAdjust="spacing">FLIESEN IN MAROKKANISCHER TRADITION</text></svg>
-  <div class="band" id="band">
-    <div id="pieces"></div>
-    <div class="lines" id="lines"></div>
+     damit die Grafikkarte die Bewegung übernimmt und nichts ruckelt.
+     Beim Öffnen ist keine Fliese gewählt und nichts läuft; rechts steht nur „Wähle eine Fliese aus“.
+     Ein Klick in die rechte Fläche hebt die Auswahl auf und hält die Animation an. ?fliese=2 öffnet direkt Fliese 2; ?t=5 zeigt ein Standbild bei 5 Sekunden. -->
+<nav class="picker" id="picker" aria-label="Fliese auswählen"></nav>
+
+<div class="stage empty" id="stage">
+  <p class="hint">Wähle eine Fliese aus</p>
+  <div class="scene" aria-hidden="true">
+    <svg class="wordmark" id="wordmark"><text id="wordmarkText" dominant-baseline="middle" font-size="170" lengthAdjust="spacing">MARRAKECH FORMS</text></svg>
+    <svg class="wordmark subtitle" id="subtitle"><text id="subtitleText" dominant-baseline="middle" font-size="80" lengthAdjust="spacing">FLIESEN IN MAROKKANISCHER TRADITION</text></svg>
+    <div class="band" id="band">
+      <div class="content" id="content">
+        <div id="pieces"></div>
+        <div class="lines" id="lines"></div>
+      </div>
+    </div>
+  </div>
+  <div class="controls">
+    <button type="button" id="skip" aria-label="Animation überspringen" title="Überspringen">⏭</button>
+    <button type="button" id="replay" aria-label="Animation neu abspielen" title="Nochmal abspielen">↻</button>
   </div>
 </div>
 
-<div class="controls">
-  <button type="button" id="skip" aria-label="Animation überspringen" title="Überspringen">⏭</button>
-  <button type="button" id="replay" aria-label="Animation neu abspielen" title="Nochmal abspielen">↻</button>
-</div>
-
 <script>
-// Formen der Fliese (Vorlage „Frame 15.svg“), je Farbe ein eigenes Bild
-const SHAPES = {
-  red: `<g fill="#FF6B4A">
-    <path d="M20.7109 -50H49.7109V-21L70.4219 -0.289062L49.7109 20.4209V50H20.1318L-0.289062 70.4209L-20.71 50H-50.2891V20.4209L-71 -0.289062L-50.2891 -21V-50H-21.2891L-0.289062 -71L20.7109 -50Z"/>
-    <path d="M220.711 -50H249.711V-21L270.422 -0.289062L249.711 20.4209V50H220.132L199.711 70.4209L179.29 50H149.711V20.4209L129 -0.289062L149.711 -21V-50H178.711L199.711 -71L220.711 -50Z"/>
-    <path d="M20.7109 150H49.7109V179L70.4219 199.711L49.7109 220.421V250H20.1318L-0.289062 270.421L-20.71 250H-50.2891V220.421L-71 199.711L-50.2891 179V150H-21.2891L-0.289062 129L20.7109 150Z"/>
-    <path d="M220.711 150H249.711V179L270.422 199.711L249.711 220.421V250H220.132L199.711 270.421L179.29 250H149.711V220.421L129 199.711L149.711 179V150H178.711L199.711 129L220.711 150Z"/></g>`,
-  green: `<path fill="#12B58A" d="M99.7109 170.421L79.29 150H120.132L99.7109 170.421ZM79.29 150H49.7109V120.421L79.29 150ZM149.711 150H120.132L149.711 120.421V150ZM49.7109 120.421L29 99.7109L49.7109 79V120.421ZM170.422 99.7109L149.711 120.421V79L170.422 99.7109ZM49.7109 79V50H78.7109L49.7109 79ZM149.711 79L120.711 50H149.711V79ZM120.711 50H78.7109L99.7109 29L120.711 50Z"/>`,
-  blue: `<path fill="#2F4BFF" fill-rule="evenodd" d="M120.711 50H149.711V79L170.422 99.7109L149.711 120.421V150H120.132L99.7109 170.421L79.29 150H49.7109V120.421L29 99.7109L49.7109 79V50H78.7109L99.7109 29L120.711 50ZM100 75C86.1929 75 75 86.1929 75 100C75 113.807 86.1929 125 100 125C113.807 125 125 113.807 125 100C125 86.1929 113.807 75 100 75Z"/>`
-}
-const image = color => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400">${SHAPES[color]}</svg>`)}")`
+// Fliesen aus Figma (Ergebniss_Fliese_1–4.svg), zerlegt in Farbebenen. Reihenfolge = Stapelung (unten → oben).
+// from: Richtung, aus der die Ebene einfährt (in Prozent der Fliesengröße)
+const TOP = 'translate3d(0, -80%, 0)', LEFT = 'translate3d(-80%, 0, 0)', BOTTOM = 'translate3d(0, 80%, 0)'
+const LIGHT = '#87ADCB', DARK = '#23588E', ORANGE = '#E0915C', GROUND = '#FFE7C8'
+const TILES = [
+  { name: 'Fliese 1', layers: [
+    { from: BOTTOM, svg: `<g fill="${LIGHT}">
+      <path d="M150.001 79V120.421L120.422 150H79.5801L50 120.42V79.001L79.001 50H121.001L150.001 79Z"/>
+      <path d="M50 -21V20.4209L20.4209 50H-20.4209L-50 20.4209V-21L-21 -50H21L50 -21Z"/>
+      <path d="M250.001 -21V20.4209L220.422 50H179.58L150 20.4199V-20.999L179.001 -50H221.001L250.001 -21Z"/>
+      <path d="M250 179V220.421L220.421 250H179.579L150 220.421V179L179 150H221L250 179Z"/>
+      <path d="M50.001 179V220.421L20.4219 250H-20.4199L-50 220.42V179.001L-20.999 150H21.001L50.001 179Z"/></g>` },
+    { from: TOP, svg: `<path fill="${DARK}" d="M99.7109 170.421L79.29 150H120.132L99.7109 170.421ZM49.7109 120.421L29 99.7109L49.7109 79V120.421ZM170.421 99.7109L149.711 120.421V79L170.421 99.7109ZM120.711 50H78.7109L99.7109 29L120.711 50Z"/>` }
+  ] },
+  { name: 'Fliese 2', layers: [
+    { from: BOTTOM, svg: `<g fill="${DARK}">
+      <path d="M120.711 50H149.711V79L170.421 99.7109L149.711 120.421V150H120.132L99.7109 170.421L79.29 150H49.7109V120.421L29 99.7109L49.7109 79V50H78.7109L99.7109 29L120.711 50Z"/>
+      <path d="M50.001 -21V20.4209L20.4219 50H-20.4199L-50 20.4199V-20.999L-20.999 -50H21.001L50.001 -21Z"/>
+      <path d="M250 -21V20.4209L220.421 50H179.579L150 20.4209V-21L179 -50H221L250 -21Z"/>
+      <path d="M250.001 179V220.421L220.422 250H179.58L150 220.42V179.001L179.001 150H221.001L250.001 179Z"/>
+      <path d="M50 179V220.421L20.4209 250H-20.4209L-50 220.421V179L-21 150H21L50 179Z"/></g>` },
+    { from: TOP, svg: `<circle cx="100" cy="100" r="26" fill="${ORANGE}"/>` }
+  ] },
+  { name: 'Fliese 3', layers: [
+    { from: LEFT, svg: `<g fill="${DARK}">
+      <path d="M99.7109 170.421L79.29 150H120.132L99.7109 170.421ZM49.7109 120.421L29 99.7109L49.7109 79V120.421ZM170.421 99.7109L149.711 120.421V79L170.421 99.7109ZM120.711 50H78.7109L99.7109 29L120.711 50Z"/>
+      <circle cx="100" cy="100" r="26"/></g>` },
+    { from: TOP, svg: `<g fill="${LIGHT}">
+      <path d="M199.711 70.4209L179.29 50H220.132L199.711 70.4209ZM179.29 50H149.711V20.4209L179.29 50ZM249.711 50H220.132L249.711 20.4209V50ZM149.711 20.4209L129 -0.289062L149.711 -21V20.4209ZM270.421 -0.289062L249.711 20.4209V-21L270.421 -0.289062ZM149.711 -21V-50H178.711L149.711 -21ZM249.711 -21L220.711 -50H249.711V-21ZM220.711 -50H178.711L199.711 -71L220.711 -50Z"/>
+      <path d="M199.711 270.421L179.29 250H220.132L199.711 270.421ZM179.29 250H149.711V220.421L179.29 250ZM249.711 250H220.132L249.711 220.421V250ZM149.711 220.421L129 199.711L149.711 179V220.421ZM270.421 199.711L249.711 220.421V179L270.421 199.711ZM149.711 179V150H178.711L149.711 179ZM249.711 179L220.711 150H249.711V179ZM220.711 150H178.711L199.711 129L220.711 150Z"/>
+      <path d="M-0.289062 270.421L-20.71 250H20.1318L-0.289062 270.421ZM-20.71 250H-50.2891V220.421L-20.71 250ZM49.7109 250H20.1318L49.7109 220.421V250ZM-50.2891 220.421L-71 199.711L-50.2891 179V220.421ZM70.4209 199.711L49.7109 220.421V179L70.4209 199.711ZM-50.2891 179V150H-21.2891L-50.2891 179ZM49.7109 179L20.7109 150H49.7109V179ZM20.7109 150H-21.2891L-0.289062 129L20.7109 150Z"/>
+      <path d="M-0.289062 70.4209L-20.71 50H20.1318L-0.289062 70.4209ZM-20.71 50H-50.2891V20.4209L-20.71 50ZM49.7109 50H20.1318L49.7109 20.4209V50ZM-50.2891 20.4209L-71 -0.289062L-50.2891 -21V20.4209ZM70.4209 -0.289062L49.7109 20.4209V-21L70.4209 -0.289062ZM-50.2891 -21V-50H-21.2891L-50.2891 -21ZM49.7109 -21L20.7109 -50H49.7109V-21ZM20.7109 -50H-21.2891L-0.289062 -71L20.7109 -50Z"/></g>` },
+    { from: BOTTOM, svg: `<g fill="${ORANGE}">
+      <circle cy="3" r="26"/>
+      <circle cx="200" r="26"/>
+      <circle cy="200" r="26"/>
+      <circle cx="200" cy="200" r="26"/></g>` }
+  ] },
+  { name: 'Fliese 4', layers: [
+    { from: TOP, svg: `<g fill="${ORANGE}">
+      <path d="M20.7109 -50H49.7109V-21L70.4209 -0.289062L49.7109 20.4209V50H20.1318L-0.289062 70.4209L-20.71 50H-50.2891V20.4209L-71 -0.289062L-50.2891 -21V-50H-21.2891L-0.289062 -71L20.7109 -50Z"/>
+      <path d="M220.711 150H249.711V179L270.421 199.711L249.711 220.421V250H220.132L199.711 270.421L179.29 250H149.711V220.421L129 199.711L149.711 179V150H178.711L199.711 129L220.711 150Z"/>
+      <path d="M20.7109 150H49.7109V179L70.4209 199.711L49.7109 220.421V250H20.1318L-0.289062 270.421L-20.71 250H-50.2891V220.421L-71 199.711L-50.2891 179V150H-21.2891L-0.289062 129L20.7109 150Z"/>
+      <path d="M220.711 -50H249.711V-21L270.421 -0.289062L249.711 20.4209V50H220.132L199.711 70.4209L179.29 50H149.711V20.4209L129 -0.289062L149.711 -21V-50H178.711L199.711 -71L220.711 -50Z"/></g>` },
+    { from: LEFT, svg: `<path fill="${LIGHT}" d="M99.7109 170.421L79.29 150H120.132L99.7109 170.421ZM79.29 150H49.7109V120.421L79.29 150ZM149.711 150H120.132L149.711 120.421V150ZM49.7109 120.421L29 99.7109L49.7109 79V120.421ZM170.421 99.7109L149.711 120.421V79L170.421 99.7109ZM49.7109 79V50H78.7109L49.7109 79ZM149.711 79L120.711 50H149.711V79ZM120.711 50H78.7109L99.7109 29L120.711 50Z"/>` },
+    { from: BOTTOM, svg: `<circle cx="100" cy="100" r="26" fill="${ORANGE}"/>` }
+  ] }
+]
+const svgUrl = (inner, background = '') => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400">${background ? `<rect width="200" height="200" fill="${background}"/>` : ''}${inner}</svg>`)}`
+// Ebene als Bild; Vorschaubild: ganze Fliese mit Grund
+TILES.forEach(tile => {
+  tile.layers.forEach(layer => { layer.url = svgUrl(layer.svg) })
+  tile.thumb = svgUrl(tile.layers.map(layer => layer.svg).join(''), GROUND)
+})
 
 // Maße in Einheiten der Bühne (4000 × 2250)
 const SIZE = 200
 const COLS = 10, ROWS = 5                       // Fliesenfeld 10 × 5
-const LEFT = 1000, TOP = 595                     // linke obere Ecke des Feldes
+const LEFT_X = 1000, TOP_Y = 595                 // linke obere Ecke des Feldes
 const WIDTH = COLS * SIZE, HEIGHT = ROWS * SIZE
 const WORD_Y = 435                               // Mitte des Schriftzugs (fest; Fliesen und Untertitel sitzen dicht darunter)
-const SUB_Y = TOP + ROWS * SIZE + 150            // Mitte des Untertitels unter dem Fliesenfeld
+const SUB_Y = TOP_Y + ROWS * SIZE + 150          // Mitte des Untertitels unter dem Fliesenfeld
 // weiche Kurve: schneller Start, langes sanftes Ausgleiten
 const ease = 'cubic-bezier(.16,1,.3,1)'
 
 // Zeitplan in Sekunden
 // TEMPO < 1 macht alles schneller (1 = Grundtempo)
 const TEMPO = 1.3
-const T = Object.fromEntries(Object.entries({ word: 0.1, wordFade: 0.5, lines: 0.7, linesSpan: 0.8, red: 1.7, blue: 1.7, green: 1.7, colorSpan: 1.4, fly: 0.8, linesFade: 3.6, linesFadeDur: 1.6, sub: 4.3, subFade: 0.8 }).map(([key, value]) => [key, value * TEMPO]))
+const T = Object.fromEntries(Object.entries({ word: 0.1, wordFade: 0.5, band: 0.2, bandFade: 0.5, lines: 0.7, linesSpan: 0.8, tiles: 1.7, colorSpan: 1.4, fly: 0.8, linesFade: 3.6, linesFadeDur: 1.6, sub: 4.3, subFade: 0.8 }).map(([key, value]) => [key, value * TEMPO]))
+// Endlosschleife: fertiges Bild stehen lassen, ausblenden, Pause, von vorn beginnen (Sekunden)
+const HOLD = 2, FADE_OUT = 0.6, PAUSE = 0.5
 
 const unit = value => `calc(var(--u) * ${value})`
 const place = (node, x, y, w, h) => Object.assign(node.style, { left: unit(x), top: unit(y), width: unit(w), height: unit(h) })
 
 // Schriftzug: genau so breit wie das Fliesenfeld (Buchstabenabstand wird gestreckt)
 const wordmark = document.getElementById('wordmark')
-place(wordmark, LEFT, WORD_Y - 120, WIDTH, 240)
+place(wordmark, LEFT_X, WORD_Y - 120, WIDTH, 240)
 wordmark.setAttribute('viewBox', `0 0 ${WIDTH} 240`)
 const wordmarkText = document.getElementById('wordmarkText')
 wordmarkText.setAttribute('x', 0); wordmarkText.setAttribute('y', 120); wordmarkText.setAttribute('textLength', WIDTH)
 // Untertitel: ebenfalls bündig mit dem Fliesenfeld
 const subtitle = document.getElementById('subtitle')
-place(subtitle, LEFT, SUB_Y - 80, WIDTH, 160)
+place(subtitle, LEFT_X, SUB_Y - 80, WIDTH, 160)
 subtitle.setAttribute('viewBox', `0 0 ${WIDTH} 160`)
 const subtitleText = document.getElementById('subtitleText')
 subtitleText.setAttribute('x', 0); subtitleText.setAttribute('y', 80); subtitleText.setAttribute('textLength', WIDTH)
 
 // Fliesenfeld
-place(document.getElementById('band'), LEFT, TOP, WIDTH, HEIGHT)
+const band = document.getElementById('band')
+place(band, LEFT_X, TOP_Y, WIDTH, HEIGHT)
+const content = document.getElementById('content')
 const half = { x: COLS / 2, y: ROWS / 2 }
 
 // 1) Linienraster
@@ -115,9 +188,7 @@ for (let col = 0; col <= COLS; col++) {
   lines.append(node); gridLines.push({ node, axis: 'Y', order: Math.abs(col - half.x) / half.x })
 }
 
-// 2) Fliesen: Stapelung wie in der Vorlage (Blau unten, Grün darüber, Rot oben); pro Fliese fahren alle drei Farben gleichzeitig ein
-const pieces = { red: [], green: [], blue: [] }
-const piecesBox = document.getElementById('pieces')
+// 2) Zellen des Feldes; die Fliesenebenen werden bei jeder Auswahl neu angelegt
 let maxDistance = 0
 const cells = []
 for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
@@ -125,52 +196,109 @@ for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
   maxDistance = Math.max(maxDistance, distance)
   cells.push({ row, col, distance })
 }
-for (const color of ['blue', 'green', 'red']) for (const { row, col, distance } of cells) {
-  const node = document.createElement('div')
-  node.className = 'piece'
-  Object.assign(node.style, { left: `${col / COLS * 100}%`, top: `${row / ROWS * 100}%`, backgroundImage: image(color) })
-  piecesBox.append(node)
-  pieces[color].push({ node, distance })
+const piecesBox = document.getElementById('pieces')
+let pieces = []
+function buildTile(tile) {
+  piecesBox.replaceChildren()
+  pieces = []
+  for (const layer of tile.layers) for (const { row, col, distance } of cells) {
+    const node = document.createElement('div')
+    node.className = 'piece'
+    Object.assign(node.style, { left: `${col / COLS * 100}%`, top: `${row / ROWS * 100}%`, backgroundImage: `url("${layer.url}")` })
+    piecesBox.append(node)
+    pieces.push({ node, distance, from: layer.from })
+  }
 }
-
-// Herkunft der Formen (in Prozent der Fliesengröße): rot von oben, grün von links, blau von unten
-const from = { red: 'translate3d(0, -80%, 0)', green: 'translate3d(-80%, 0, 0)', blue: 'translate3d(0, 80%, 0)' }
 
 function animate(node, keyframes, delay, duration, easing = ease) {
   return node.animate(keyframes, { delay: delay * 1000, duration: duration * 1000, easing, fill: 'both' })
 }
-function play() {
+let run = 0
+function play(loop = true) {
+  const id = ++run
   document.getAnimations().forEach(animation => animation.cancel())
   // 0) Schriftzug blendet vor der Animation ein
   animate(wordmark, [{ opacity: 0, transform: `translate3d(0, ${unit(30)}, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], T.word, T.wordFade)
-  // 1) Raster entsteht von außen nach innen
+  // 1) Zuerst blendet der beige Hintergrund des Fliesenfelds ein (in jedem Durchlauf)
+  animate(band, [{ opacity: 0 }, { opacity: 1 }], T.band, T.bandFade, 'ease-out')
+  // Danach entsteht das Raster von außen nach innen
   gridLines.forEach(({ node, axis, order }) =>
     animate(node, [{ transform: `scale${axis}(0)` }, { transform: `scale${axis}(1)` }], T.lines + (1 - order) * T.linesSpan * .6, T.linesSpan * .55, 'cubic-bezier(.45,0,.2,1)'))
-  // 2) Formen fahren ein
-  for (const color of ['red', 'green', 'blue']) pieces[color].forEach(({ node, distance }) =>
+  // 2) Formen fahren ein: alle Ebenen einer Fliese gleichzeitig, jede aus ihrer Richtung
+  pieces.forEach(({ node, distance, from }) =>
     // Deckkraft ist bei gut der Hälfte voll, die Bewegung gleitet danach weiter aus
-    animate(node, [{ opacity: 0, transform: from[color] }, { opacity: 1, offset: .55 }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+    animate(node, [{ opacity: 0, transform: from }, { opacity: 1, offset: .55 }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
       // Aufbau von außen nach innen; Ausklingen: Abstände werden zur Mitte hin größer, die mittleren Fliesen gleiten am längsten
-      T[color] + Math.pow(1 - distance / maxDistance, 1.5) * T.colorSpan, T.fly * (1 + .7 * (1 - distance / maxDistance))))
+      T.tiles + Math.pow(1 - distance / maxDistance, 1.5) * T.colorSpan, T.fly * (1 + .7 * (1 - distance / maxDistance))))
   // Am Ende treten die Rasterlinien als feine Fugen zurück
   animate(lines, [{ opacity: 1 }, { opacity: .35 }], T.linesFade, T.linesFadeDur, 'ease-in-out')
   // 3) Untertitel blendet erst ein, wenn die Fliesen fertig sind
-  animate(subtitle, [{ opacity: 0, transform: `translate3d(0, ${unit(-20)}, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], T.sub, T.subFade, 'cubic-bezier(.25,.1,.25,1)')
+  const last = animate(subtitle, [{ opacity: 0, transform: `translate3d(0, ${unit(-20)}, 0)` }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }], T.sub, T.subFade, 'cubic-bezier(.25,.1,.25,1)')
+  if (!loop) return
+  // Schleife: wenn alles steht, kurz halten, ausblenden und neu beginnen. Ein abgebrochener Durchlauf wird ignoriert.
+  Promise.all(document.getAnimations().map(animation => animation.finished)).then(() => {
+    if (id !== run) return
+    // Halten, Ausblenden und Pause sind selbst Animationen (Verzögerung bzw. Dauer)
+    const fade = { delay: HOLD * 1000, duration: FADE_OUT * 1000, easing: 'ease-in-out', fill: 'forwards' }
+    const fades = [band, wordmark, subtitle].map(node => node.animate([{ opacity: 1 }, { opacity: 0 }], fade))
+    return Promise.all(fades.map(animation => animation.finished)).then(() => {
+      if (id !== run) return
+      const wait = band.animate([{ opacity: 0 }, { opacity: 0 }], { duration: PAUSE * 1000, fill: 'forwards' })
+      return wait.finished.then(() => { if (id === run) play() })
+    })
+  }).catch(() => {})
 }
-function skip() { document.getAnimations().forEach(animation => animation.finish()) }
+function skip() {
+  // Nur den aktuellen Aufbau abschließen; die Schleife läuft danach weiter
+  document.getAnimations().forEach(animation => animation.finish())
+}
 
-document.getElementById('replay').addEventListener('click', play)
+// Auswahl links
+const picker = document.getElementById('picker')
+const buttons = TILES.map((tile, index) => {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.setAttribute('aria-pressed', 'false')
+  button.innerHTML = `<img alt="" src="${tile.thumb}"><span>${tile.name}</span>`
+  button.addEventListener('click', () => select(index))
+  picker.append(button)
+  return button
+})
+const stage = document.getElementById('stage')
+function select(index, { animateNow = true } = {}) {
+  buttons.forEach((button, position) => button.setAttribute('aria-pressed', String(position === index)))
+  buildTile(TILES[index])
+  stage.classList.remove('empty')
+  if (animateNow) start()
+}
+// Auswahl aufheben: Animation und Schleife anhalten, rechte Fläche leeren
+function deselect() {
+  run++
+  document.getAnimations().forEach(animation => animation.cancel())
+  buttons.forEach(button => button.setAttribute('aria-pressed', 'false'))
+  piecesBox.replaceChildren()
+  pieces = []
+  stage.classList.add('empty')
+}
+stage.addEventListener('click', event => { if (!event.target.closest('.controls')) deselect() })
+
+document.getElementById('replay').addEventListener('click', () => play())
 document.getElementById('skip').addEventListener('click', skip)
 
+const params = new URLSearchParams(location.search)
 // ?t=5 hält die Animation bei 5 Sekunden an (Standbild für Besprechung im Unterricht)
-const still = Number(new URLSearchParams(location.search).get('t'))
+const still = Number(params.get('t'))
 function start() {
-  if (still > 0) { play(); document.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = still * 1000 }) }
-  else if (matchMedia('(prefers-reduced-motion: reduce)').matches) { play(); skip() } else play()
+  // Standbild und reduzierte Bewegung: keine Schleife
+  if (still > 0) { play(false); document.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = still * 1000 }) }
+  else if (matchMedia('(prefers-reduced-motion: reduce)').matches) { play(false); skip() } else play()
 }
-// Erst starten, wenn Schrift und Fliesenbilder bereit sind (höchstens 1,5 s warten)
-const decodeImages = ['red', 'green', 'blue'].map(color => { const img = new Image(); img.src = image(color).slice(5, -2); return img.decode().catch(() => {}) })
-Promise.race([Promise.all([document.fonts.load("700 170px 'Google Sans Code'"), document.fonts.load("300 80px 'Google Sans Code'"), ...decodeImages]), new Promise(resolve => setTimeout(resolve, 1500))]).finally(start)
+// Nur mit ?fliese=… startet die Seite mit einer gewählten Fliese
+const first = Number.parseInt(params.get('fliese'), 10)
+const preselected = first >= 1 && first <= TILES.length ? first - 1 : -1
+// Schrift und Fliesenbilder vorab laden (höchstens 1,5 s warten)
+const decodeImages = TILES.flatMap(tile => tile.layers).map(layer => { const img = new Image(); img.src = layer.url; return img.decode().catch(() => {}) })
+Promise.race([Promise.all([document.fonts.load("700 170px 'Google Sans Code'"), document.fonts.load("300 80px 'Google Sans Code'"), ...decodeImages]), new Promise(resolve => setTimeout(resolve, 1500))]).finally(() => { if (preselected >= 0) select(preselected) })
 </script>
 </body>
 </html>
