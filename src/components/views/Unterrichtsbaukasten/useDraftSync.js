@@ -6,7 +6,8 @@ const readJson = (key, fallback) => { try { return JSON.parse(localStorage.getIt
 const writeJson = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* Ohne Speicher nur für diese Sitzung. */ } }
 
 // isReady: ob die Eingaben vollständig geladen sind; canReload/reload: geöffneten Entwurf nach Änderung auf einem anderen Gerät neu laden
-export function useDraftSync({ draftHistory, activeDraftId, isReady, canReload, reload }) {
+// beforeSync: ausstehende Änderungen in die Entwürfe übernehmen; afterMerge(ids): vom Server übernommene Entwürfe verarbeiten
+export function useDraftSync({ draftHistory, activeDraftId, isReady, canReload, reload, beforeSync = () => {}, afterMerge = () => {} }) {
   const draftsEndpoint = import.meta.env.DEV ? '/site-auth/lesson-drafts.php' : '/lesson-drafts.php'
   const syncState = ref('idle')
   const syncMessage = ref('')
@@ -30,6 +31,7 @@ export function useDraftSync({ draftHistory, activeDraftId, isReady, canReload, 
     syncRunning = true
     syncState.value = 'syncing'
     try {
+      beforeSync()
       // Ältere Entwürfe ohne Zeitstempel erhalten einen, damit sie hochgeladen werden.
       const stamp = new Date().toISOString()
       for (const record of draftHistory.value) if (isSyncable(record) && typeof record.updatedAt !== 'string') record.updatedAt = stamp
@@ -38,6 +40,7 @@ export function useDraftSync({ draftHistory, activeDraftId, isReady, canReload, 
       const result = mergeDrafts(draftHistory.value, server, pending, activeDraftId.value)
       const active = result.replaced.has(activeDraftId.value) ? result.drafts.find(item => item.id === activeDraftId.value) : null
       draftHistory.value = result.drafts
+      afterMerge(result.received)
       const synced = {}
       for (const record of server.drafts || []) if (isSyncable(record)) synced[record.id] = record.updatedAt
       for (const record of result.upload) { await postDrafts({ action: 'save', draft: record }); synced[record.id] = record.updatedAt }

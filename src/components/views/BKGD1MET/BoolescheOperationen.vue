@@ -1,9 +1,10 @@
 <script setup>
 // Arbeitsblatt 3BKGD1/1 MET: Boolesche Operationen (Vereinigen, Subtrahieren, Schnittmenge, Ausschließen).
-// Ablauf: Einzelarbeit (ca. 10 Min.) Umriss der neuen Form mit Bleistift nachzeichnen und schraffieren, danach Partnerarbeit (ca. 3 Min.) vergleichen.
+// Ablauf: Einzelarbeit (ca. 10 Min.) Zuordnung: Hinter jeden Satz die Nummer des passenden Figma-Ergebnisses schreiben, danach Partnerarbeit (ca. 3 Min.) vergleichen.
 // Gestaltung nach der Vorlage „Wissenssicherung: Text und Kontur“ (TextUndKontur.vue): Aufgabenblöcke 01/02 mit Nummernfeld.
-// Bewusst ohne Lösung: Alle vier Ausgangsfiguren sind identisch.
-// Ohne Farben: Beide Quadrate grau. Oben = durchgezogene Linie, unten = im Überlappungsbereich gestrichelte Linie.
+// Oben zwei Ausgangsbilder (Formen fahren ineinander, Formen überlappen), darunter Tabelle (Satz | Nummernfeld), darunter die vier Ergebnisse in gemischter Reihenfolge.
+// Lösung (nicht auf dem Blatt): Vereinigen 2, Subtrahieren 4, Schnittmenge 1, Ausschließen 3.
+// Ohne Farben: Quadrate grau, Konturen schwarz. Oben = durchgezogene Linie, unten = im Überlappungsbereich gestrichelte Linie.
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
@@ -13,34 +14,70 @@ const error = ref('')
 const container = ref(null)
 const scale = ref(1)
 
-// Ausgangsfigur: zwei gleich große, um 45° gedrehte Quadrate nebeneinander auf derselben Höhe.
-// Halbe Diagonale d, Mittelpunktabstand d → Überlappung = die Hälfte der Rautenbreite.
-const W = 300, H = 200, d = 80, cy = H / 2
-const shift = d
-const redX = W / 2 - shift / 2, blueX = W / 2 + shift / 2
-const diamond = (cx, r) => `${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`
-// Beide Quadrate in hellem Grau (im Druck sichtbar, Bleistift bleibt erkennbar). Konturen dünn und schwarz, damit man sie mit Bleistift nachzeichnen kann; zuletzt gezeichnet.
-// Das untere Quadrat (rechts): Kontur außerhalb des oberen Quadrats durchgezogen (Maske), innerhalb gestrichelt (Clip-Pfad).
-const figureSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * 4}" height="${H * 4}" viewBox="0 0 ${W} ${H}">
+// Figuren wie in den Figma-Symbolen der booleschen Operationen: zwei gleich große, achsenparallele Quadrate,
+// das obere links oben, das untere rechts unten, um die halbe Seitenlänge versetzt (Überlappung = ein Viertel der Fläche).
+const S = 70, O = S / 2
+const GREY = '#d9d9d9'
+const LINE = 'stroke="#000000" stroke-width="0.8" stroke-linejoin="round"'
+const square = (x, y) => `${x},${y} ${x + S},${y} ${x + S},${y + S} ${x},${y + S}`
+const svg = (w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w * 4}" height="${h * 4}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#ffffff"/>${body}</svg>`
+
+// Ausgangsbild 1: Die Formen fahren ineinander (getrennt, Pfeile zeigen die Bewegung)
+const TOP_W = 240, TOP_H = 190
+const apartSvg = svg(TOP_W, TOP_H, `
+<defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#000"/></marker></defs>
+<polygon points="${square(135, 110)}" fill="${GREY}" ${LINE}/>
+<polygon points="${square(35, 10)}" fill="${GREY}" ${LINE}/>
+<line x1="56" y1="31" x2="94" y2="69" stroke="#000" stroke-width="1.6" marker-end="url(#head)"/>
+<line x1="184" y1="159" x2="146" y2="121" stroke="#000" stroke-width="1.6" marker-end="url(#head)"/>`)
+
+// Ausgangsbild 2: Die Formen überlappen sich. Unteres Quadrat: außerhalb des oberen durchgezogen (Maske), innerhalb gestrichelt (Clip-Pfad).
+const ol = (TOP_W - S - O) / 2, ot = (TOP_H - S - O) / 2
+const upper = square(ol, ot), lower = square(ol + O, ot + O)
+const overlapSvg = svg(TOP_W, TOP_H, `
 <defs>
-<clipPath id="inside-red"><polygon points="${diamond(redX, d)}"/></clipPath>
-<mask id="outside-red"><rect width="${W}" height="${H}" fill="#fff"/><polygon points="${diamond(redX, d)}" fill="#000"/></mask>
+<clipPath id="inside-upper"><polygon points="${upper}"/></clipPath>
+<mask id="outside-upper"><rect width="${TOP_W}" height="${TOP_H}" fill="#fff"/><polygon points="${upper}" fill="#000"/></mask>
 </defs>
-<rect width="${W}" height="${H}" fill="#ffffff"/>
-<polygon points="${diamond(blueX, d)}" fill="#d9d9d9"/>
-<polygon points="${diamond(redX, d)}" fill="#d9d9d9"/>
-<polygon points="${diamond(blueX, d)}" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="round" mask="url(#outside-red)"/>
-<polygon points="${diamond(blueX, d)}" fill="none" stroke="#000000" stroke-width="0.8" stroke-dasharray="4 3" clip-path="url(#inside-red)"/>
-<polygon points="${diamond(redX, d)}" fill="none" stroke="#000000" stroke-width="0.8" stroke-linejoin="round"/>
-</svg>`
-// SVG → PNG, damit die Figur im PDF (html2canvas) genauso erscheint wie am Bildschirm.
-const figure = ref(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(figureSvg)}`)
+<polygon points="${lower}" fill="${GREY}"/>
+<polygon points="${upper}" fill="${GREY}"/>
+<polygon points="${lower}" fill="none" ${LINE} mask="url(#outside-upper)"/>
+<polygon points="${lower}" fill="none" ${LINE} stroke-dasharray="4 3" clip-path="url(#inside-upper)"/>
+<polygon points="${upper}" fill="none" ${LINE}/>`)
+
+// Ergebnisse nach der Operation (wie in Figma): nur die übrig bleibende Fläche, grau mit Kontur
+const R = 150, l = (R - S - O) / 2, t = l
+const results = {
+  // Vereinigen: Umriss beider Quadrate als eine Form
+  union: `<polygon points="${l},${t} ${l + S},${t} ${l + S},${t + O} ${l + O + S},${t + O} ${l + O + S},${t + O + S} ${l + O},${t + O + S} ${l + O},${t + S} ${l},${t + S}" fill="${GREY}" ${LINE}/>`,
+  // Subtrahieren: unteres Quadrat ohne den überlappenden Bereich
+  subtract: `<polygon points="${l + S},${t + O} ${l + O + S},${t + O} ${l + O + S},${t + O + S} ${l + O},${t + O + S} ${l + O},${t + S} ${l + S},${t + S}" fill="${GREY}" ${LINE}/>`,
+  // Schnittmenge: nur der überlappende Bereich
+  intersect: `<polygon points="${l + O},${t + O} ${l + S},${t + O} ${l + S},${t + S} ${l + O},${t + S}" fill="${GREY}" ${LINE}/>`,
+  // Ausschließen: beide Quadrate, der überlappende Bereich wird zum Loch
+  exclude: `<path d="M${l},${t} H${l + S} V${t + S} H${l} Z M${l + O},${t + O} H${l + O + S} V${t + O + S} H${l + O} Z" fill="${GREY}" fill-rule="evenodd" ${LINE}/>`
+}
+// Gemischte Reihenfolge, damit die Nummern nicht der Reihenfolge der Sätze folgen
+const resultOrder = [
+  { number: 1, key: 'intersect', alt: 'Ein kleines graues Quadrat.' },
+  { number: 2, key: 'union', alt: 'Eine graue Form aus zwei versetzten Quadraten ohne Linie in der Mitte.' },
+  { number: 3, key: 'exclude', alt: 'Zwei versetzte graue Quadrate, deren gemeinsamer Bereich weiß ist.' },
+  { number: 4, key: 'subtract', alt: 'Ein graues Quadrat rechts unten, dem die linke obere Ecke fehlt.' }
+]
+
+// SVG → PNG, damit die Figuren im PDF (html2canvas) genauso erscheinen wie am Bildschirm.
+const toUrl = source => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`
+const images = ref({
+  apart: toUrl(apartSvg),
+  overlap: toUrl(overlapSvg),
+  ...Object.fromEntries(Object.entries(results).map(([key, body]) => [key, toUrl(svg(R, R, body))]))
+})
 function toPng(source) {
   return new Promise(resolve => {
     const image = new Image()
     image.onload = () => {
       const canvas = document.createElement('canvas')
-      canvas.width = W * 4; canvas.height = H * 4
+      canvas.width = image.naturalWidth; canvas.height = image.naturalHeight
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height)
       resolve(canvas.toDataURL('image/png'))
     }
@@ -49,8 +86,9 @@ function toPng(source) {
   })
 }
 
+// a) steht über den Ausgangsbildern, b) unter den Ergebnissen
 const instructions = [
-  'a) Lies jeden Satz. Zeichne in der Figur daneben mit Bleistift den Umriss der Form nach, die bei der Operation entsteht. Schraffiere die Fläche der neu entstandenen Form. (Einzelarbeit, 10 Min.)',
+  'a) Lies jeden Satz. Welches Figma-Ergebnis passt dazu? Schreibe die Nummer des Ergebnisses in das Feld hinter dem Satz. (Einzelarbeit, 10 Min.)',
   'b) Vergleiche mit deinem Nachbarn. Kreist ein, wo ihr euch nicht einig seid. (3 Min.)'
 ]
 const rows = [
@@ -61,7 +99,7 @@ const rows = [
 ]
 
 let observer
-onMounted(async () => { figure.value = await toPng(figure.value) })
+onMounted(async () => { images.value = Object.fromEntries(await Promise.all(Object.entries(images.value).map(async ([key, url]) => [key, await toPng(url)]))) })
 onMounted(() => {
   observer = new ResizeObserver(() => { scale.value = Math.min(1, container.value.clientWidth / 793.7) })
   observer.observe(container.value)
@@ -111,26 +149,44 @@ async function downloadPdf() {
           </div>
           <div class="worksheet-body">
             <h2>Boolesche Operationen – wie aus zwei Formen neue Formen entstehen</h2>
-            <p class="intro">Bei einer booleschen Operation entsteht aus zwei Formen, die sich überlappen, eine neue Form. Welche Fläche übrig bleibt, hängt von der Operation ab.</p>
-            <p class="legend">
-              <span><i class="line-sample solid" />Quadrat mit durchgezogener Linie = liegt oben</span>
-              <span class="divider">|</span>
-              <span><i class="line-sample dashed" />Quadrat mit gestrichelter Linie = liegt unten</span>
-            </p>
+            <p class="intro">Die booleschen Operationen sind nach dem Mathematiker George Boole benannt. Bei einer booleschen Operation entsteht aus zwei Formen, die sich überlappen, eine neue Form. Welche Fläche übrig bleibt, hängt von der Operation ab. Insgesamt gibt es vier boolesche Operationen. In Figma heißen sie Vereinigen, Subtrahieren, Schneiden (Schnittmenge) und Ausschließen.</p>
             <ol class="tasks">
               <li>
                 <span class="number">01</span>
                 <div>
                   <h3>Welche Form bleibt übrig?</h3>
-                  <p v-for="item in instructions" :key="item" class="step">{{ item }}</p>
+                  <p class="step">{{ instructions[0] }}</p>
+                  <div class="start-figures">
+                    <figure>
+                      <img :src="images.apart" alt="Zwei getrennte graue Quadrate, links oben und rechts unten. Zwei Pfeile zeigen, dass sie aufeinander zufahren." />
+                      <figcaption>Die Formen fahren ineinander.</figcaption>
+                    </figure>
+                    <figure>
+                      <img :src="images.overlap" alt="Zwei graue Quadrate, die sich an einer Ecke überlappen. Das linke obere liegt oben, das rechte untere liegt unten und hat im Überlappungsbereich eine gestrichelte Linie." />
+                      <figcaption>Die Formen überlappen sich.</figcaption>
+                    </figure>
+                  </div>
+                  <p class="legend">
+                    <span><i class="line-sample solid" />Quadrat mit durchgezogener Linie = liegt oben</span>
+                    <span class="divider">|</span>
+                    <span><i class="line-sample dashed" />Quadrat mit gestrichelter Linie = liegt unten</span>
+                  </p>
                   <table class="operations">
                     <tbody>
                       <tr v-for="row in rows" :key="row.name">
-                        <td class="figure-cell"><img :src="figure" alt="Zwei graue Quadrate auf der Spitze, die sich in der Mitte überlappen. Das linke liegt oben, das rechte liegt unten und hat im Überlappungsbereich eine gestrichelte Linie." /></td>
                         <td class="text-cell"><strong>{{ row.name }}</strong><p>{{ row.sentence }}</p></td>
+                        <td class="answer-cell"><span class="answer-box" aria-label="Feld für die Nummer" /></td>
                       </tr>
                     </tbody>
                   </table>
+                  <p class="results-title">Figma-Ergebnisse</p>
+                  <div class="results">
+                    <figure v-for="result in resultOrder" :key="result.number">
+                      <span class="result-number">{{ result.number }}</span>
+                      <img :src="images[result.key]" :alt="result.alt" />
+                    </figure>
+                  </div>
+                  <p class="step after-table">{{ instructions[1] }}</p>
                 </div>
               </li>
             </ol>
@@ -160,7 +216,7 @@ h1 { font-size: 28px; font-weight: 500; margin: 24px 0; }
 .worksheet-body { flex: 1; min-height: 0; padding-top: 14px; font-size: 12.5px; line-height: 1.4; }
 .worksheet-body > h2 { font-size: 20px; line-height: 1.2; margin: 0 0 6px; }
 .intro { margin: 0 0 8px; }
-.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; font-size: 12px; }
+.tasks p.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .legend .divider { color: #8a9597; }
 .line-sample { display: inline-block; width: 22px; border-top: 1px solid #000; }
@@ -171,14 +227,27 @@ h1 { font-size: 28px; font-weight: 500; margin: 24px 0; }
 .tasks h3 { font-size: 13.5px; margin: 2px 0 2px; }
 .tasks p { margin: 2px 0; }
 .tasks p.step { margin: 0 0 2px; }
+.tasks p.step.after-table { margin-top: 10px; }
 table { border-collapse: collapse; margin-top: 6px; }
 th, td { border: 1px solid #000; padding: 3px 10px; text-align: left; }
+/* Ausgangsbilder: Formen fahren ineinander | Formen überlappen */
+.start-figures { display: flex; gap: 8mm; margin-top: 6px; }
+.start-figures figure { margin: 0; }
+.start-figures img { display: block; width: 56mm; height: 44.3mm; border: 1px solid #d3dad6; }
+.start-figures figcaption { margin-top: 2px; font-size: 11.5px; }
+/* Zuordnungstabelle: links der Satz, rechts ein Feld für die Nummer */
 .operations { width: 100%; }
 .operations td { vertical-align: middle; }
-.figure-cell { position: relative; width: 64mm; padding: 1.5mm; }
-.figure-cell img { display: block; width: 60mm; height: 40mm; }
-.text-cell { padding: 2mm 4mm; }
+.text-cell { padding: 1.5mm 3mm; }
 .text-cell p { margin: 2px 0 0; }
+.answer-cell { width: 20mm; text-align: center; }
+.answer-box { display: inline-block; width: 11mm; height: 9mm; border: 1px solid #000; vertical-align: middle; }
+/* Figma-Ergebnisse, nummeriert in gemischter Reihenfolge */
+.tasks p.results-title { margin: 10px 0 4px; font-weight: 600; }
+.results { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; }
+.results figure { position: relative; margin: 0; }
+.results img { display: block; width: 100%; aspect-ratio: 1; border: 1px solid #d3dad6; }
+.result-number { position: absolute; left: 1.5mm; top: 1.5mm; display: grid; place-items: center; width: 7mm; height: 7mm; border-radius: 4px; background: #e9eceb; font-weight: 600; font-size: 12px; }
 .worksheet-footer { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #d3dad6; font-size: 10px; }
 @media (max-width: 700px) { .design-template-page { padding: 16px; } }
 @media print {

@@ -4,6 +4,7 @@ import Message from 'primevue/message'
 import Button from 'primevue/button'
 import InputNumber from 'primevue/inputnumber'
 import Dialog from 'primevue/dialog'
+import Checkbox from 'primevue/checkbox'
 import LocalOralGrades from './LocalOralGrades.vue'
 import { gradesForStudent, hasFixedWrittenSlots, writtenSlotAverage } from './localOralGrades'
 import { originalPositions, validPositions, migrateSeating, validLayout, normalizePositions, resizeSeating } from './seatingPositions'
@@ -253,7 +254,27 @@ const gameStudent = ref(null)
 const nameVisible = ref(false)
 const gameRound = ref(1)
 const gameNumber = ref(0)
-const gameStudents = computed(() => (currentClass.value?.students || []).filter(student => student.hasPhoto !== false && photo(student)))
+const photoStudents = computed(() => (currentClass.value?.students || []).filter(student => student.hasPhoto !== false && photo(student)))
+// Gewusste Namen bleiben pro Klasse im Browser gespeichert und kommen im Spiel nicht mehr dran.
+const knownStudents = ref(new Set())
+const knownKey = computed(() => `name-game-known:v1:${props.classId}`)
+const studentKey = student => String(student.id ?? student.name)
+function loadKnown() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(knownKey.value) || '[]')
+    knownStudents.value = new Set(Array.isArray(saved) ? saved.map(String) : [])
+  } catch { knownStudents.value = new Set() }
+}
+function setKnown(student, known) {
+  const next = new Set(knownStudents.value)
+  if (known) next.add(studentKey(student))
+  else next.delete(studentKey(student))
+  knownStudents.value = next
+  try { localStorage.setItem(knownKey.value, JSON.stringify([...next])) } catch { /* Markierung gilt dann nur bis zum Neuladen. */ }
+}
+const isKnown = student => knownStudents.value.has(studentKey(student))
+const gameStudents = computed(() => photoStudents.value.filter(student => !isKnown(student)))
+const overviewOpen = ref(false)
 let gameQueue = []
 function shuffleStudents() {
   const list = [...gameStudents.value]
@@ -265,7 +286,8 @@ function shuffleStudents() {
   return list
 }
 function nextGamePhoto() {
-  if (!gameStudents.value.length) return
+  gameQueue = gameQueue.filter(student => !isKnown(student))
+  if (!gameStudents.value.length) { gameStudent.value = null; return }
   if (!gameQueue.length) {
     gameQueue = shuffleStudents()
     if (gameNumber.value) gameRound.value++
@@ -283,7 +305,7 @@ function startGame() {
   nextGamePhoto()
   gameOpen.value = !!gameStudent.value
 }
-watch(currentClass, () => { gameOpen.value = false; gameStudent.value = null; gameQueue = [] })
+watch(currentClass, () => { gameOpen.value = false; overviewOpen.value = false; gameStudent.value = null; gameQueue = []; loadKnown() }, { immediate: true })
 </script>
 
 <template>
@@ -296,14 +318,26 @@ watch(currentClass, () => { gameOpen.value = false; gameStudent.value = null; ga
       <p v-if="!classes.length">Noch keine lokalen Klassen vorhanden.</p>
     </template>
     <template v-else-if="currentClass">
-      <div class="name-game-start"><Button label="Spiel beginnen" :disabled="!gameStudents.length" @click="startGame" /></div>
+      <div class="name-game-start"><Button label="Spiel beginnen" :disabled="!gameStudents.length" @click="startGame" /><Button label="Übersicht" outlined :disabled="!photoStudents.length" @click="overviewOpen = true" /><span class="game-known-count">{{ photoStudents.length - gameStudents.length }} von {{ photoStudents.length }} Namen gewusst</span></div>
+      <Dialog v-model:visible="overviewOpen" modal header="Übersicht: gewusste Namen" :style="{ width: '44rem', maxWidth: 'calc(100vw - 2rem)' }">
+        <p class="game-progress">Haken entfernen: Das Gesicht kommt im Spiel wieder dran.</p>
+        <div class="known-grid">
+          <label v-for="student in photoStudents" :key="studentKey(student)" class="known-card" :class="{ known: isKnown(student) }">
+            <img :src="photo(student)" :alt="student.name" />
+            <span><Checkbox :model-value="isKnown(student)" binary @update:model-value="value => setKnown(student, value)" /> {{ student.name }}</span>
+          </label>
+        </div>
+        <template #footer><Button label="Schließen" severity="secondary" text @click="overviewOpen = false" /></template>
+      </Dialog>
       <Dialog v-model:visible="gameOpen" modal header="Namen lernen" :style="{ width: '30rem', maxWidth: 'calc(100vw - 2rem)' }">
         <div v-if="gameStudent" class="name-game">
-          <p class="game-progress">Runde {{ gameRound }} · Bild {{ gameNumber }} von {{ gameStudents.length }}</p>
+          <p class="game-progress">Runde {{ gameRound }} · Bild {{ gameNumber }} · noch {{ gameStudents.length }} offen</p>
           <img :src="photo(gameStudent)" alt="Wessen Foto ist das?" class="game-photo" />
           <p class="game-name" aria-live="polite">{{ nameVisible ? gameStudent.name : 'Wie heißt diese Person?' }}</p>
+          <label class="game-known"><Checkbox :model-value="isKnown(gameStudent)" binary @update:model-value="value => setKnown(gameStudent, value)" /> Name gewusst – nicht mehr abfragen</label>
           <div class="game-actions"><Button label="Name" :disabled="nameVisible" @click="nameVisible = true" /><Button label="Nächstes Bild" outlined @click="nextGamePhoto" /></div>
         </div>
+        <p v-else class="game-name">Alle Namen gewusst! Über „Übersicht“ kannst du Haken wieder entfernen.</p>
         <template #footer><Button label="Spiel beenden" severity="secondary" text @click="gameOpen = false" /></template>
       </Dialog>
       <form class="layout-controls" @submit.prevent="applyLayout"><div><label for="seat-columns">Spalten</label><InputNumber input-id="seat-columns" v-model="draftColumns" :min="1" :max="20" :use-grouping="false" show-buttons :disabled="loading || saving" /></div><span>×</span><div><label for="seat-rows">Reihen</label><InputNumber input-id="seat-rows" v-model="draftRows" :min="1" :max="20" :use-grouping="false" show-buttons :disabled="loading || saving" /></div><Button label="Raster anwenden" type="submit" :disabled="loading || saving" /></form>
@@ -349,7 +383,14 @@ h1 { font-size: 28px; font-weight: 500; }
 .layout-controls :deep(.p-inputnumber) { width: 150px; }
 .layout-controls :deep(.p-inputnumber-input) { width: 100%; min-width: 0; box-sizing: border-box; font-size: 18px; text-align: center; padding: 12px 42px 12px 16px; }
 .layout-controls :deep(.p-inputnumber-button-group) { width: 32px; }
-.name-game-start { margin: 20px 0; }
+.name-game-start { margin: 20px 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.game-known-count { font-size: 14px; color: #526258; }
+.game-known { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 14px; cursor: pointer; }
+.known-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.known-card { display: grid; gap: 6px; padding: 8px; border: 2px solid #dce3dd; border-radius: 8px; background: #f4f7f3; cursor: pointer; font-size: 14px; }
+.known-card.known { border-color: #007c4a; background: #e4f2e9; }
+.known-card img { width: 100%; height: 100px; object-fit: contain; }
+.known-card span { display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .name-game { text-align: center; }
 .game-photo { display: block; width: 100%; height: 290px; object-fit: contain; }
 .game-progress { font-size: 13px; color: #647168; }

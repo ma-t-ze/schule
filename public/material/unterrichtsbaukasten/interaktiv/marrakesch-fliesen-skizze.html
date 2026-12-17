@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marrakech Forms · Intro-Animation Skizze</title>
+<style>
+  /* Bühne 4000 × 2250 Einheiten, füllt das Fenster (wie „cover“); --u = 1 Einheit in Pixeln */
+  :root { --u: calc(max(100vw, 177.78vh) / 4000); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #ffffff; overflow: hidden; }
+  .scene { position: fixed; left: 50%; top: 50%; width: calc(var(--u) * 4000); height: calc(var(--u) * 2250); transform: translate(-50%, -50%); }
+
+
+  /* Fliesenfeld: schneidet alles ab, was beim Einfahren übersteht */
+  .band { position: absolute; overflow: hidden; background: #ffffff; contain: paint; }
+  .piece { position: absolute; width: 10%; height: 20%; background-size: 100% 100%; will-change: transform, opacity; backface-visibility: hidden; }
+  /* Fugen: dünne schwarze Linien (2 Einheiten) */
+  .content { position: absolute; inset: 0; will-change: opacity; }
+  .line { position: absolute; background: #000000; will-change: transform; }
+  .line.h { left: 0; width: 100%; height: calc(var(--u) * 2); margin-top: calc(var(--u) * -1); transform-origin: 50% 50%; }
+  .line.v { top: 0; height: 100%; width: calc(var(--u) * 2); margin-left: calc(var(--u) * -1); transform-origin: 50% 50%; }
+  .lines { position: absolute; inset: 0; }
+
+  .controls { position: fixed; right: 14px; bottom: 14px; display: flex; gap: 8px; }
+  .controls button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid rgb(0 0 0 / .15); background: rgb(255 255 255 / .85); color: #222; font-size: 18px; line-height: 1; cursor: pointer; }
+  .controls button:hover { background: #fff; }
+  .controls button:focus-visible { outline: 3px solid #2f4bff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<!-- Story: Ein Start-up vertreibt marokkanische Fliesen in Europa; Intro-Animation der Homepage.
+     Ablauf: 1) dünnes schwarzes Fugenraster baut sich von außen nach innen auf
+             2) Fliese für Fliese von außen nach innen; pro Fliese fliegen die vier schwarzen Viertelkreise einzeln aus ihren Ecken ein.
+     Fliese: 200 × 200 Einheiten (Vorlage „Frame 27 (1).svg“): in den Ecken je ein Viertelkreis, Grund weiß statt grau.
+     Die Viertelkreise ergänzen sich mit den Nachbarfliesen zu ganzen schwarzen Kreisen.
+     Technik: Fliesen und Fugen sind eigene HTML-Ebenen und werden nur über transform/opacity bewegt,
+     damit die Grafikkarte die Bewegung übernimmt und nichts ruckelt. -->
+<div class="scene" aria-hidden="true">
+  <div class="band" id="band">
+    <div class="content" id="content">
+      <div id="pieces"></div>
+      <div class="lines" id="lines"></div>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <button type="button" id="skip" aria-label="Animation überspringen" title="Überspringen">⏭</button>
+  <button type="button" id="replay" aria-label="Animation neu abspielen" title="Nochmal abspielen">↻</button>
+</div>
+
+<script>
+// Formen der Fliese (Vorlage „Frame 27 (1).svg“; Kreismittelpunkte auf den Ecken, das Bild schneidet sie zu Viertelkreisen ab).
+// Jeder Viertelkreis ist ein eigenes Bild und fliegt einzeln ein.
+const SHAPES = {
+  topLeft: `<circle fill="black" cx="0.5" cy="-0.5" r="34.5"/>`,
+  topRight: `<circle fill="black" cx="200.5" cy="-0.5" r="34.5"/>`,
+  bottomRight: `<circle fill="black" cx="200.5" cy="199.5" r="34.5"/>`,
+  bottomLeft: `<circle fill="black" cx="0.5" cy="199.5" r="34.5"/>`
+}
+const LAYERS = ['topLeft', 'topRight', 'bottomRight', 'bottomLeft']   // Reihenfolge im Uhrzeigersinn
+// Versatz innerhalb einer Fliese: die Viertel kommen nacheinander (Sekunden, vor TEMPO)
+const STAGGER = { topLeft: 0, topRight: 0.12, bottomRight: 0.24, bottomLeft: 0.36 }
+const image = color => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="400" height="400">${SHAPES[color]}</svg>`)}")`
+
+// Maße in Einheiten der Bühne (4000 × 2250)
+const SIZE = 200
+const COLS = 10, ROWS = 5                       // Fliesenfeld 10 × 5
+const LEFT = 1000, TOP = 625                     // linke obere Ecke des Feldes (mittig auf der Bühne)
+const WIDTH = COLS * SIZE, HEIGHT = ROWS * SIZE
+// weiche Kurve: schneller Start, langes sanftes Ausgleiten
+const ease = 'cubic-bezier(.16,1,.3,1)'
+
+// Zeitplan in Sekunden
+// TEMPO < 1 macht alles schneller (1 = Grundtempo)
+const TEMPO = 1.3
+const T = Object.fromEntries(Object.entries({ lines: 0.2, linesSpan: 0.8, start: 1.2, colorSpan: 1.4, fly: 0.8 }).map(([key, value]) => [key, value * TEMPO]))
+
+const unit = value => `calc(var(--u) * ${value})`
+const place = (node, x, y, w, h) => Object.assign(node.style, { left: unit(x), top: unit(y), width: unit(w), height: unit(h) })
+
+// Fliesenfeld
+place(document.getElementById('band'), LEFT, TOP, WIDTH, HEIGHT)
+const half = { x: COLS / 2, y: ROWS / 2 }
+
+// 1) Fugenraster: Linien wachsen von außen nach innen.
+// Die Randlinien liegen ganz innerhalb des Feldes, sonst schneidet der Rand sie zur Hälfte ab.
+const edgeShift = (index, last) => index === 0 ? '0px' : index === last ? unit(-2) : unit(-1)
+const lines = document.getElementById('lines')
+const gridLines = []
+for (let row = 0; row <= ROWS; row++) {
+  const node = document.createElement('div'); node.className = 'line h'; node.style.top = `${row / ROWS * 100}%`; node.style.marginTop = edgeShift(row, ROWS)
+  lines.append(node); gridLines.push({ node, axis: 'X', order: Math.abs(row - half.y) / half.y })
+}
+for (let col = 0; col <= COLS; col++) {
+  const node = document.createElement('div'); node.className = 'line v'; node.style.left = `${col / COLS * 100}%`; node.style.marginLeft = edgeShift(col, COLS)
+  lines.append(node); gridLines.push({ node, axis: 'Y', order: Math.abs(col - half.x) / half.x })
+}
+
+// 2) Fliesen: auf weißem Grund fliegen die vier Viertelkreise einzeln ein
+const pieces = Object.fromEntries(LAYERS.map(layer => [layer, []]))
+const piecesBox = document.getElementById('pieces')
+const content = document.getElementById('content')   // Fliesen und Fugen, für das Ausblenden in der Schleife
+let maxDistance = 0
+const cells = []
+for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
+  const distance = Math.hypot(col + .5 - half.x, row + .5 - half.y)
+  maxDistance = Math.max(maxDistance, distance)
+  cells.push({ row, col, distance })
+}
+for (const color of LAYERS) for (const { row, col, distance } of cells) {
+  const node = document.createElement('div')
+  node.className = 'piece'
+  Object.assign(node.style, { left: `${col / COLS * 100}%`, top: `${row / ROWS * 100}%`, backgroundImage: image(color) })
+  piecesBox.append(node)
+  pieces[color].push({ node, distance })
+}
+
+// Herkunft (in Prozent der Fliesengröße): jedes Viertel kommt schräg aus seiner eigenen Ecke
+const from = {
+  topLeft: 'translate3d(-60%, -60%, 0)',
+  topRight: 'translate3d(60%, -60%, 0)',
+  bottomRight: 'translate3d(60%, 60%, 0)',
+  bottomLeft: 'translate3d(-60%, 60%, 0)'
+}
+
+function animate(node, keyframes, delay, duration, easing = ease) {
+  return node.animate(keyframes, { delay: delay * 1000, duration: duration * 1000, easing, fill: 'both' })
+}
+// Endlosschleife: fertiges Bild kurz stehen lassen, ausblenden, weiße Pause, von vorn beginnen (Sekunden)
+const HOLD = 1.5, FADE_OUT = 0.6, WHITE = 0.5
+let run = 0, loopTimer = 0
+function play(loop = true) {
+  const id = ++run
+  clearTimeout(loopTimer)
+  document.getAnimations().forEach(animation => animation.cancel())
+  // 1) Fugenraster entsteht von außen nach innen
+  gridLines.forEach(({ node, axis, order }) =>
+    animate(node, [{ transform: `scale${axis}(0)` }, { transform: `scale${axis}(1)` }], T.lines + (1 - order) * T.linesSpan * .6, T.linesSpan * .55, 'cubic-bezier(.45,0,.2,1)'))
+  // 2) Formen fahren ein
+  const flights = []
+  for (const color of LAYERS) pieces[color].forEach(({ node, distance }) => flights.push(
+    // Deckkraft ist bei gut der Hälfte voll, die Bewegung gleitet danach weiter aus
+    animate(node, [{ opacity: 0, transform: from[color] }, { opacity: 1, offset: .55 }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+      // Aufbau von außen nach innen; Ausklingen: Abstände werden zur Mitte hin größer, die mittleren Fliesen gleiten am längsten
+      T.start + STAGGER[color] * TEMPO + Math.pow(1 - distance / maxDistance, 1.5) * T.colorSpan, T.fly * (1 + .7 * (1 - distance / maxDistance)))))
+  if (!loop) return
+  // Ein abgebrochener Durchlauf (neuer Start) wirft hier einen Fehler, der bewusst ignoriert wird
+  Promise.all(flights.map(animation => animation.finished)).then(() => {
+    if (id !== run) return
+    loopTimer = setTimeout(() => {
+      if (id !== run) return
+      content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT * 1000, easing: 'ease-in-out', fill: 'forwards' })
+        .finished.then(() => { if (id === run) loopTimer = setTimeout(() => { if (id === run) play() }, WHITE * 1000) }).catch(() => {})
+    }, HOLD * 1000)
+  }).catch(() => {})
+}
+function skip() { document.getAnimations().forEach(animation => animation.finish()) }
+
+document.getElementById('replay').addEventListener('click', () => play())
+document.getElementById('skip').addEventListener('click', skip)
+
+// ?t=5 hält die Animation bei 5 Sekunden an (Standbild für Besprechung im Unterricht)
+const still = Number(new URLSearchParams(location.search).get('t'))
+function start() {
+  // Standbild und reduzierte Bewegung: keine Schleife
+  if (still > 0) { play(false); document.getAnimations().forEach(animation => { animation.pause(); animation.currentTime = still * 1000 }) }
+  else if (matchMedia('(prefers-reduced-motion: reduce)').matches) { play(false); skip() } else play()
+}
+// Erst starten, wenn die Fliesenbilder bereit sind (höchstens 1,5 s warten)
+const decodeImages = LAYERS.map(color => { const img = new Image(); img.src = image(color).slice(5, -2); return img.decode().catch(() => {}) })
+Promise.race([Promise.all([...decodeImages]), new Promise(resolve => setTimeout(resolve, 1500))]).finally(start)
+</script>
+</body>
+</html>

@@ -8,6 +8,11 @@ export const interactiveDemos = [
     description: 'Ein Start-up verkauft marokkanische Fliesen in Europa. Beim Öffnen der Homepage blendet der Schriftzug „MARRAKECH FORMS“ ein. Dann baut sich ein Raster aus weißen Linien auf, und Fliese für Fliese fahren von außen nach innen die Formen ein – Rot, Blau und Grün jeweils gleichzeitig. Zum Schluss erscheint der Untertitel „FLIESEN IN MAROKKANISCHER TRADITION“.'
   },
   {
+    title: 'Marrakesch-Fliesen: Intro-Animation Skizze',
+    url: '/material/unterrichtsbaukasten/interaktiv/marrakesch-fliesen-skizze.html',
+    description: 'Skizzenfassung der Intro-Animation „Marrakesch-Fliesen“ mit einer vereinfachten Fliese: weißer Grund mit schwarzen Viertelkreisen in den Ecken, die sich mit den Nachbarfliesen zu ganzen Kreisen ergänzen. Ohne Schriftzug: Beim Öffnen der Homepage baut sich von außen nach innen ein Raster aus dünnen schwarzen Fugen auf. Dann fahren Fliese für Fliese von außen nach innen die Formen ein; jeder schwarze Viertelkreis fliegt einzeln schräg aus seiner Ecke ein, im Uhrzeigersinn kurz nacheinander. Das fertige Muster bleibt kurz stehen, blendet aus, und die Animation beginnt von vorn (Endlosschleife).'
+  },
+  {
     title: 'Bézier-Kurven',
     url: '/material/unterrichtsbaukasten/interaktiv/bezier-kurven.html',
     description: 'Eine kubische Bézier-Kurve mit zwei Ankerpunkten und zwei Griffpunkten. Alle vier Punkte lassen sich per Drag and Drop verschieben. Der Regler t zeigt Schritt für Schritt, wie der Punkt auf der Kurve entsteht (Zwischenpunkte und Tangente). Darunter erklärt ein kurzer Text Bézier-Kurven und die Illustration.',

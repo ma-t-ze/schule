@@ -13,11 +13,13 @@ export const isSyncable = record => Boolean(record) && !record.isExample && vali
  * Führt lokale Liste und Serverstand zusammen.
  * local: bisherige Liste (inkl. Beispiele); server: { drafts, deleted }; pendingDeletes: { [id]: deletedAt }
  * keepId: geöffneter Entwurf, der nicht durch eine fremde Löschung verschwinden soll.
- * Ergebnis: { drafts, upload: [Entwürfe], deletes: [{ id, deletedAt }], replaced: Set(ids, die vom Server neuer kamen) }
+ * Ergebnis: { drafts, upload: [Entwürfe], deletes: [{ id, deletedAt }], replaced: Set(ids, die vom Server neuer kamen),
+ *   received: Set(alle ids, deren Stand vom Server übernommen wurde, auch neu hinzugekommene) }
  */
 export function mergeDrafts(local, server, pendingDeletes = {}, keepId = '') {
   const byId = new Map()
   const replaced = new Set()
+  const received = new Set()
   for (const record of local) if (isSyncable(record)) byId.set(record.id, record)
   const serverById = new Map()
   for (const record of server.drafts || []) if (isSyncable(record)) serverById.set(record.id, record)
@@ -26,7 +28,7 @@ export function mergeDrafts(local, server, pendingDeletes = {}, keepId = '') {
     const mine = byId.get(id)
     const deletedAt = pendingDeletes[id]
     if (deletedAt && deletedAt >= time(remote)) continue
-    if (!mine || time(remote) > time(mine)) { byId.set(id, remote); if (mine) replaced.add(id) }
+    if (!mine || time(remote) > time(mine)) { byId.set(id, remote); received.add(id); if (mine) replaced.add(id) }
   }
   for (const { id, deletedAt } of server.deleted || []) {
     const mine = byId.get(id)
@@ -41,7 +43,7 @@ export function mergeDrafts(local, server, pendingDeletes = {}, keepId = '') {
   const deletes = Object.entries(pendingDeletes).map(([id, deletedAt]) => ({ id, deletedAt }))
   const examples = local.filter(record => record?.isExample)
   const drafts = [...byId.values()].sort((a, b) => time(b).localeCompare(time(a)))
-  return { drafts: [...drafts, ...examples], upload, deletes, replaced }
+  return { drafts: [...drafts, ...examples], upload, deletes, replaced, received }
 }
 
 /** Entwürfe, deren Stand noch nicht bestätigt auf dem Server liegt. */

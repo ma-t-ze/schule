@@ -41,6 +41,7 @@ import { addSuggestedSubtasks, replaceEntrySubtasks, replaceTaskSubtasks } from 
 import { materialDocumentContext, restoreMaterialDocuments } from './materialDocuments.js'
 import { emptyStoryMapping, arrangementDescriptions, zienernInstructions, taskNames, classLabels, goalPrompt, featuresPrompt, lessonPrompt, entryAdjustPrompt, taskAdjustPrompt } from './prompts.js'
 import { useDraftSync } from './useDraftSync.js'
+import { collectPlanning, applyPlanning, affectsPlanning, reconcileAction } from './draftPlanningSync.js'
 
 const workflowStep = ref('goal')
 const designMode = ref('new')
@@ -214,7 +215,9 @@ const { syncState, syncLabel, syncDrafts, markDeleted, flush: flushDraftSync } =
   activeDraftId,
   isReady: () => ready,
   canReload: () => !busy.value && !jobId.value,
-  reload: async record => { ready = false; await openDraft(record) }
+  reload: async record => { ready = false; await openDraft(record) },
+  beforeSync: () => { clearTimeout(planningTimer); foldAllPlanning() },
+  afterMerge: receivedPlanning
 })
 const draftToDelete = ref(null)
 const deleteDraftDialogOpen = ref(false)
@@ -259,7 +262,7 @@ function archiveDraft(force = false) {
   // (z. B. aus einem zweiten Tab) beim Abgleich gewinnen lassen und neuere Änderungen wie den Titel überschreiben.
   if (existing && sameDraftContent(existing, record)) return
   if (existing) Object.assign(existing, record)
-  else draftHistory.value.unshift(record)
+  else { foldPlanning(record); draftHistory.value.unshift(record) }
 }
 watch(lessonDraft, () => archiveDraft(), { flush: 'sync' })
 watch(generatedDocuments, () => archiveDraft(true), { deep: true })
@@ -583,6 +586,58 @@ onBeforeUnmount(() => window.removeEventListener('storage', onPlanVersionsStorag
 function freshPlanVersions() {
   try { return loadPlanVersions(localStorage, activeDraftId.value) } catch { return planVersions.value }
 }
+// Phasenübersicht und Verlaufsplan werden im Entwurf mitgespeichert und so mit STRATO abgeglichen
+// (Feld „planning“). Jede Änderung im Browser wird nach kurzer Pause in den Entwurf übernommen.
+let planningTimer
+function foldPlanning(record) {
+  if (!record || record.isExample) return
+  let local
+  try { local = collectPlanning(localStorage, record.id) } catch { return }
+  if ((record.planning ?? '') === local) return
+  record.planning = local
+  record.updatedAt = new Date().toISOString()
+}
+function foldAllPlanning() {
+  if (!ready) return
+  for (const record of draftHistory.value) foldPlanning(record)
+}
+function schedulePlanningFold() { clearTimeout(planningTimer); planningTimer = setTimeout(foldAllPlanning, 400) }
+// Änderungen aus dem Verlaufsplan, dem Fenster der Phasenübersicht oder einem anderen Tab
+function onPlanningStorage(event) { if (affectsPlanning(event.key)) schedulePlanningFold() }
+window.addEventListener('storage', onPlanningStorage)
+onBeforeUnmount(() => { window.removeEventListener('storage', onPlanningStorage); clearTimeout(planningTimer) })
+watch([ownOverviewPhases, overviewTexts, planVersions], schedulePlanningFold, { deep: true })
+// Gespeicherten Stand eines Entwurfs in den Browser schreiben; Verlaufsplan und Phasenfenster übernehmen ihn selbst.
+function applyStoredPlanning(record) {
+  try { if (!applyPlanning(localStorage, record.id, record.planning)) return } catch { return }
+  if (record.id !== activeDraftId.value) return
+  try { ownOverviewPhases.value = loadOwnPhases(localStorage, record.id) } catch { ownOverviewPhases.value = null }
+  readOverviewTexts()
+  const keep = planVersions.value.active
+  const current = freshPlanVersions()
+  planVersions.value = { ...current, active: keep === TEMPLATE_TAB || current.versions.some(version => version.id === keep) ? keep : current.active }
+  publishPhaseOverview()
+}
+// Vom Server übernommene Entwürfe: deren Stand gilt. Danach Eigenes aus dem Browser nachtragen,
+// falls ein Entwurf noch ohne Phasenübersicht und Verlaufsplan gespeichert war.
+function receivedPlanning(ids) {
+  for (const id of ids) {
+    const record = draftHistory.value.find(item => item.id === id)
+    if (record && typeof record.planning === 'string' && record.planning !== collectPlanning(localStorage, id)) applyStoredPlanning(record)
+  }
+  foldAllPlanning()
+}
+// Beim Start: Eigenes aus dem Browser in die Entwürfe übernehmen bzw. einen leeren Browser aus den Entwürfen füllen
+function reconcilePlanning() {
+  for (const record of draftHistory.value) {
+    if (record.isExample) continue
+    let local
+    try { local = collectPlanning(localStorage, record.id) } catch { continue }
+    const action = reconcileAction(local, record.planning)
+    if (action === 'fold') foldPlanning(record)
+    else if (action === 'apply') applyStoredPlanning(record)
+  }
+}
 // Reiter sind gesperrt, solange ein Vorschlag erstellt oder geprüft wird
 const planTabsLocked = computed(() => planBusy.value || planDialogOpen.value)
 function selectPlanVersion(id, { force = false } = {}) {
@@ -812,6 +867,7 @@ onMounted(async () => {
   } catch { storageError.value = 'Die gespeicherten Eingaben konnten nicht vollständig geladen werden.' }
   ready = true
   archiveDraft()
+  reconcilePlanning()
   if (legacyDraft.value.trim() && !draftHistory.value.some(item => item.text === legacyDraft.value)) {
     draftHistory.value.push({ id: crypto.randomUUID(), title: 'Bisheriger Unterrichtsentwurf', text: legacyDraft.value, isExample: false })
   }
@@ -822,7 +878,7 @@ onMounted(async () => {
 })
 onActivated(() => { disposed = false; if (ready) syncDrafts(); if (ready && jobId.value && aiLocal) resumeJob() })
 onDeactivated(() => { disposed = true; clearTimeout(pollTimer); save() })
-onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); flushDraftSync(); save() })
+onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); clearTimeout(planningTimer); foldAllPlanning(); flushDraftSync(); save() })
 </script>
 
 <template>

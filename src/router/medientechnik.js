@@ -37,9 +37,21 @@ export default [
     meta: { requiresAuth: true }
   },
   {
+    path: '/3bkgd1-1-met/boolesche-operationen-figma',
+    name: 'met-boolesche-operationen-figma',
+    component: () => import('@/components/views/BKGD1MET/BoolescheOperationenFigma.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
     path: '/3bkgd1-1-met/boolesche-operationen-farbe',
     name: 'met-boolesche-operationen-farbe',
     component: () => import('@/components/views/BKGD1MET/BoolescheOperationenFarbe.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/3bkgd1-1-met/fliesen-nachzeichnen',
+    name: 'met-fliesen-nachzeichnen',
+    component: () => import('@/components/views/BKGD1MET/FliesenNachzeichnen.vue'),
     meta: { requiresAuth: true }
   },
   {
