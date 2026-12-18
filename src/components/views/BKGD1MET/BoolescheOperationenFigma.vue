@@ -143,7 +143,7 @@ async function downloadPdf() {
           </header>
           <div class="worksheet-details" aria-label="Angaben zum Arbeitsauftrag">
             <div><span>Sozialform:</span><span class="write-line">Einzelarbeit, danach Partnerarbeit</span></div>
-            <div><span>Zeitvorgabe:</span><span class="write-line">10 Minuten</span></div>
+            <div><span>Zeitvorgabe:</span><span class="write-line">8 Minuten</span></div>
           </div>
           <div class="worksheet-body">
             <h2>Boolesche Operationen in Figma</h2>
@@ -151,8 +151,27 @@ async function downloadPdf() {
               <li>
                 <span class="number">01</span>
                 <div>
-                  <h3>Grundlagen in Einzelarbeit erarbeiten <span class="duration">(7 Min.)</span></h3>
-                  <p class="step">Eine boolesche Operation macht aus zwei Formen, die sich überlappen, eine neue Form. In Figma gibt es vier boolesche Operationen. Deine <strong>Aufgabe</strong> ist es jetzt, jeder Operation das passende Ergebnis <strong>zuzuordnen</strong>. Lies dazu in der Tabelle, was die jeweilige Operation macht, und trage die Nummer des passenden Ergebnisses (1 bis 4) in das Feld „Nummer“ ein.</p>
+                  <h3>Boolesche Operationen zuordnen <span class="duration">(Einzelarbeit, 5 Minuten)</span></h3>
+                  <p class="step">Eine boolesche Operation macht aus zwei Formen, die sich überlappen, eine neue Form. In Figma gibt es vier boolesche Operationen, die jeweils ein anderes Ergebnis erzeugen. Deine Aufgabe ist es jetzt, jeder Operation das passende Ergebnis zuzuordnen. Lies dazu in der Tabelle, was die jeweilige Operation macht, und trage die Nummer des passenden Ergebnisses (1 bis 4) in die Spalte „Nummer“ ein.</p>
+                  <!-- Vorher → Nachher in einer Reihe: Ausgangslage links, daneben die vier Ergebnisse -->
+                  <div class="compare">
+                    <div class="compare-heading">
+                      <p class="section-label">Ausgangslage</p>
+                      <p class="compare-subtitle">Zwei Formen, die sich überlappen</p>
+                    </div>
+                    <div class="compare-heading results-label">
+                      <p class="section-label">Ergebnisse</p>
+                      <p class="compare-subtitle">Die neue Form nach der jeweiligen Boolean-Operation</p>
+                    </div>
+                    <figure class="start">
+                      <img :src="images.start" alt="Zwei graue Quadrate, die sich an einer Ecke überlappen. Das linke obere liegt oben und wirft einen weichen Schatten auf das rechte untere. Im Überlappungsbereich ist die Kontur des unteren Quadrats gestrichelt." />
+                    </figure>
+                    <span class="arrow" aria-hidden="true">→</span>
+                    <figure v-for="result in resultOrder" :key="result.number" class="result">
+                      <img :src="images[result.key]" :alt="result.alt" />
+                      <span class="result-number">{{ result.number }}</span>
+                    </figure>
+                  </div>
                   <p class="section-label material-label">Operationen</p>
                   <table class="operations">
                     <thead><tr><th>Icon und zugehörige Operation im Figma-Menü</th><th class="answer-cell">Nummer</th></tr></thead>
@@ -168,25 +187,12 @@ async function downloadPdf() {
                       </tr>
                     </tbody>
                   </table>
-                  <!-- Vorher → Nachher in einer Reihe: Ausgangslage links, daneben die vier Ergebnisse -->
-                  <div class="compare">
-                    <p class="section-label">Ausgangslage</p>
-                    <p class="section-label results-label">Ergebnisse</p>
-                    <figure class="start">
-                      <img :src="images.start" alt="Zwei graue Quadrate, die sich an einer Ecke überlappen. Das linke obere liegt oben und wirft einen weichen Schatten auf das rechte untere. Im Überlappungsbereich ist die Kontur des unteren Quadrats gestrichelt." />
-                    </figure>
-                    <span class="arrow" aria-hidden="true">→</span>
-                    <figure v-for="result in resultOrder" :key="result.number" class="result">
-                      <span class="result-number">{{ result.number }}</span>
-                      <img :src="images[result.key]" :alt="result.alt" />
-                    </figure>
-                  </div>
                 </div>
               </li>
               <li>
                 <span class="number">02</span>
                 <div>
-                  <h3>Ergebnisse mit dem Partner überprüfen <span class="duration">(3 Min.)</span></h3>
+                  <h3>Ergebnisse mit dem Partner überprüfen <span class="duration">(Partnerarbeit, 3 Minuten)</span></h3>
                   <p class="step">Vergleicht eure Nummern. Wo ihr verschiedene Nummern habt, besprecht, welche Lösung stimmt, und korrigiert sie.</p>
                 </div>
               </li>
@@ -245,14 +251,16 @@ th.answer-cell { text-align: center; }
 .answer-box { display: inline-block; width: 14mm; height: 12mm; border: 1px solid #000; vertical-align: middle; }
 /* Ergebnisse, nummeriert in gemischter Reihenfolge */
 /* Vergleichsreihe: Ausgangslage | Pfeil | Ergebnisse 1–4, alle Felder gleich groß */
-.compare { display: grid; grid-template-columns: 1fr 6mm repeat(4, 1fr); column-gap: 4mm; row-gap: 2.5mm; align-items: center; margin-top: 12mm; }
+.compare { display: grid; grid-template-columns: 1fr 6mm repeat(4, 1fr); column-gap: 4mm; row-gap: 2.5mm; align-items: center; margin-top: 8mm; padding-bottom: 8.5mm; }
+.compare-heading { align-self: start; }
 .tasks .compare p.section-label { margin: 0; }
-.tasks .compare p.results-label { grid-column: 3 / span 4; }
+.tasks .compare p.compare-subtitle { margin: 1mm 0 0; font-size: 12px; }
+.compare .results-label { grid-column: 3 / span 4; }
 .compare figure { position: relative; margin: 0; }
-.compare img { display: block; width: 100%; aspect-ratio: 1; border: 1px solid #d3dad6; }
-.compare .start img { border-color: #8a9597; }
+.compare img { display: block; width: 100%; aspect-ratio: 1; border: 1px solid #8a9597; }
 .arrow { font-size: 20px; text-align: center; color: #5b686b; }
-.result-number { position: absolute; left: 1.5mm; top: 1.5mm; display: grid; place-items: center; width: 6.5mm; height: 6.5mm; border-radius: 4px; background: #e9eceb; font-weight: 600; font-size: 13px; }
+/* Nummer mittig unter dem Bild; absolut, damit alle Bilder auf einer Linie bleiben */
+.result-number { position: absolute; left: 50%; top: calc(100% + 2mm); transform: translateX(-50%); display: grid; place-items: center; width: 6.5mm; height: 6.5mm; font-weight: 600; font-size: 13px; }
 .worksheet-footer { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #d3dad6; font-size: 10px; }
 @media (max-width: 700px) { .design-template-page { padding: 16px; } }
 @media print {

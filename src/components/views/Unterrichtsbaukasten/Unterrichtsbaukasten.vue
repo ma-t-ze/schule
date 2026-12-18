@@ -13,6 +13,8 @@ import { classes, endings, templates, basicPreparationFields, basicPreparationCo
 import { entryTemplates, perspectives, designPrompt, parseDesign, lessonText, reviewPrompt, parseReview } from './studio.js'
 import { learningTheoryDocuments, theoryContext } from './learningTheories.js'
 import { exampleDrafts, draftTitle, restoreHistory } from './draftHistory.js'
+import { applyFixedAssignments } from './lessonAssignments.js'
+import { assignmentDocuments } from '../Arbeitsauftraege/assignmentClasses.js'
 import { validCognitiveGoalIds, selectedCognitiveGoals, cognitiveGoalContext } from './cognitiveGoals.js'
 import { validAffectiveGoalIds, selectedAffectiveGoals, affectiveGoalContext } from './affectiveGoals.js'
 import { validOutputDocumentIds, outputDocumentContext, storyMappingInstruction, ensureStoryMappingPrompt } from './outputDocuments.js'
@@ -61,6 +63,9 @@ function saveMaterials(value) { form.mediaMaterials = value.text; materialDocume
 const selectedOutputDocumentIds = ref([])
 // Arbeitsaufträge, die dieser Stunde zugeordnet sind (URLs aus der Liste der Arbeitsaufträge)
 const assignmentUrls = ref([])
+// Feste Zuordnungen (per Entwurfs-ID), die schon in assignmentUrls übernommen wurden; null = noch nie geprüft
+const autoAssignedUrls = ref(null)
+const validAutoAssigned = value => Array.isArray(value) ? validAssignmentUrls(value) : null
 // Interaktive Demos, die dieser Stunde zugeordnet sind (URLs aus interactiveDemos.js)
 const interactiveUrls = ref([])
 const validAssignmentUrls = value => Array.isArray(value) ? [...new Set(value.filter(url => typeof url === 'string' && url.startsWith('/')))] : []
@@ -200,7 +205,7 @@ function save() {
   if (!ready) return
   try {
     localStorage.setItem(storageKey, JSON.stringify({
-      version: 2, draftHistory: draftHistory.value, activeDraftId: activeDraftId.value, materialDocuments: materialDocuments.value, selectedOutputDocumentIds: selectedOutputDocumentIds.value, assignmentUrls: assignmentUrls.value, interactiveUrls: interactiveUrls.value, selectedAffectiveGoalIds: selectedAffectiveGoalIds.value, selectedCognitiveGoalIds: selectedCognitiveGoalIds.value, selectedTheoryIds: selectedTheoryIds.value, form: { ...form }, workflowStep: workflowStep.value, classIds: classIds.value, entryIds: entryIds.value,
+      version: 2, draftHistory: draftHistory.value, activeDraftId: activeDraftId.value, materialDocuments: materialDocuments.value, selectedOutputDocumentIds: selectedOutputDocumentIds.value, assignmentUrls: assignmentUrls.value, autoAssignedUrls: autoAssignedUrls.value, interactiveUrls: interactiveUrls.value, selectedAffectiveGoalIds: selectedAffectiveGoalIds.value, selectedCognitiveGoalIds: selectedCognitiveGoalIds.value, selectedTheoryIds: selectedTheoryIds.value, form: { ...form }, workflowStep: workflowStep.value, classIds: classIds.value, entryIds: entryIds.value,
       skills: skillOverride.value, activity: activityOverride.value, prompt: promptOverride.value, promptStale: promptStale.value,
       lessonDraft: lessonDraft.value, generatedDocuments: generatedDocuments.value, entryGuidance: entryGuidance.value, taskGuidance: { ...taskGuidance }, jobTarget: jobTarget.value, phases: { ...phases }, notes: notes.value, legacyDraft: legacyDraft.value, rawResponse: rawResponse.value,
       selectedPerspectives: selectedPerspectives.value, reviews: { ...reviews }, reviewSources: { ...reviewSources },
@@ -219,6 +224,27 @@ const { syncState, syncLabel, syncDrafts, markDeleted, flush: flushDraftSync } =
   beforeSync: () => { clearTimeout(planningTimer); foldAllPlanning() },
   afterMerge: receivedPlanning
 })
+// Arbeitsblätter, die in assignmentClasses.js fest dieser Stunde (Entwurfs-ID) zugeordnet sind, in den Entwurf übernehmen.
+// Danach gehören sie zur Stunde wie von Hand zugeordnete und lassen sich mit × entfernen. Der Titel spielt keine Rolle.
+function runFixedAssignments() {
+  if (!ready) return
+  const label = classes.find(item => item.id === classIds.value[0])?.label
+  if (!label) return
+  const result = applyFixedAssignments({ documents: assignmentDocuments(label), draftId: activeDraftId.value, title: draftTitle(visibleStoryMapping.value), assigned: assignmentUrls.value, autoAssigned: autoAssignedUrls.value })
+  if (!result) return
+  assignmentUrls.value = result.assigned
+  autoAssignedUrls.value = result.autoAssigned
+}
+watch([activeDraftId, () => classIds.value[0]], runFixedAssignments)
+// Feste ID der Stunde anzeigen und kopieren (zum Weitergeben, z. B. „Arbeitsblatt gehört zu Stunde …“)
+const idCopied = ref(false)
+let idCopiedTimer
+async function copyDraftId() {
+  try { await navigator.clipboard.writeText(activeDraftId.value) } catch { return }
+  idCopied.value = true
+  clearTimeout(idCopiedTimer)
+  idCopiedTimer = setTimeout(() => { idCopied.value = false }, 1800)
+}
 const draftToDelete = ref(null)
 const deleteDraftDialogOpen = ref(false)
 function requestDeleteDraft(record) {
@@ -256,7 +282,7 @@ function archiveDraft(force = false) {
   const record = {
     id: activeDraftId.value, title: draftText === emptyStoryMapping ? (form.topic.trim() || form.goal.trim() || 'Unterrichtsentwurf').slice(0, 100) : draftTitle(draftText, form.goal), text: draftText,
     isExample: false, form: { ...form }, classIds: [...classIds.value], entryIds: [...entryIds.value], entryGuidance: entryGuidance.value, taskGuidance: { ...taskGuidance },
-    selectedTheoryIds: [...selectedTheoryIds.value], selectedCognitiveGoalIds: [...selectedCognitiveGoalIds.value], selectedAffectiveGoalIds: [...selectedAffectiveGoalIds.value], selectedOutputDocumentIds: [...selectedOutputDocumentIds.value], assignmentUrls: [...assignmentUrls.value], interactiveUrls: [...interactiveUrls.value], generatedDocuments: structuredClone(generatedDocuments.value.map(item => JSON.parse(JSON.stringify(item)))), materialDocuments: materialDocuments.value.map(item => ({ ...item })), updatedAt: new Date().toISOString()
+    selectedTheoryIds: [...selectedTheoryIds.value], selectedCognitiveGoalIds: [...selectedCognitiveGoalIds.value], selectedAffectiveGoalIds: [...selectedAffectiveGoalIds.value], selectedOutputDocumentIds: [...selectedOutputDocumentIds.value], assignmentUrls: [...assignmentUrls.value], autoAssignedUrls: autoAssignedUrls.value ? [...autoAssignedUrls.value] : null, interactiveUrls: [...interactiveUrls.value], generatedDocuments: structuredClone(generatedDocuments.value.map(item => JSON.parse(JSON.stringify(item)))), materialDocuments: materialDocuments.value.map(item => ({ ...item })), updatedAt: new Date().toISOString()
   }
   // Unveränderten Entwurf nicht neu stempeln: Ein frischer Zeitstempel würde einen veralteten Stand
   // (z. B. aus einem zweiten Tab) beim Abgleich gewinnen lassen und neuere Änderungen wie den Titel überschreiben.
@@ -267,7 +293,7 @@ function archiveDraft(force = false) {
 watch(lessonDraft, () => archiveDraft(), { flush: 'sync' })
 watch(generatedDocuments, () => archiveDraft(true), { deep: true })
 // Klassenwahl sofort im Entwurf speichern (auch für die Gruppierung der vergangenen Entwürfe).
-watch([classIds, assignmentUrls, interactiveUrls], () => archiveDraft(true), { deep: true })
+watch([classIds, assignmentUrls, autoAssignedUrls, interactiveUrls], () => archiveDraft(true), { deep: true })
 function newLessonDraft() {
   if (busy.value || jobId.value) return
   archiveDraft(true)
@@ -281,6 +307,7 @@ function newLessonDraft() {
   selectedTheoryIds.value = []
   selectedOutputDocumentIds.value = []
   assignmentUrls.value = []
+  autoAssignedUrls.value = null
   interactiveUrls.value = []
   generatedDocuments.value = []
   selectedCognitiveGoalIds.value = []
@@ -306,6 +333,7 @@ function newLessonDraft() {
   jobTarget.value = ''
   boardVersion.value++
   ready = true
+  runFixedAssignments()
   save()
 }
 async function openDraft(record) {
@@ -324,6 +352,7 @@ async function openDraft(record) {
   materialDocuments.value = restoreMaterialDocuments(record.materialDocuments)
   selectedOutputDocumentIds.value = validOutputDocumentIds(record.selectedOutputDocumentIds)
   assignmentUrls.value = validAssignmentUrls(record.assignmentUrls)
+  autoAssignedUrls.value = validAutoAssigned(record.autoAssignedUrls)
   interactiveUrls.value = validAssignmentUrls(record.interactiveUrls)
   generatedDocuments.value = Array.isArray(record.generatedDocuments) ? record.generatedDocuments : []
   selectedAffectiveGoalIds.value = validAffectiveGoalIds(record.selectedAffectiveGoalIds)
@@ -333,6 +362,7 @@ async function openDraft(record) {
   await nextTick()
   promptStale.value = false
   ready = true
+  runFixedAssignments()
   save()
 }
 async function request(endpoint, options = {}) {
@@ -821,6 +851,7 @@ onMounted(async () => {
       materialDocuments.value = restoreMaterialDocuments(saved.materialDocuments)
       selectedOutputDocumentIds.value = validOutputDocumentIds(saved.selectedOutputDocumentIds)
       assignmentUrls.value = validAssignmentUrls(saved.assignmentUrls)
+      autoAssignedUrls.value = validAutoAssigned(saved.autoAssignedUrls)
       interactiveUrls.value = validAssignmentUrls(saved.interactiveUrls)
       generatedDocuments.value = Array.isArray(saved.generatedDocuments) ? saved.generatedDocuments : []
       selectedAffectiveGoalIds.value = validAffectiveGoalIds(saved.selectedAffectiveGoalIds)
@@ -868,6 +899,7 @@ onMounted(async () => {
   ready = true
   archiveDraft()
   reconcilePlanning()
+  runFixedAssignments()
   if (legacyDraft.value.trim() && !draftHistory.value.some(item => item.text === legacyDraft.value)) {
     draftHistory.value.push({ id: crypto.randomUUID(), title: 'Bisheriger Unterrichtsentwurf', text: legacyDraft.value, isExample: false })
   }
@@ -885,7 +917,7 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); clearTimeout(p
   <main class="builder-page">
     <div class="builder-shell">
       <RouterLink to="/" class="back">← Unterricht entwerfen</RouterLink>
-      <header class="page-header"><div class="page-title-row"><div class="lesson-heading"><h1 class="lesson-title">{{ lessonTitle }}</h1><p v-if="lessonSubtitle" class="lesson-subtitle">{{ lessonSubtitle }}</p></div><div class="header-side"><div class="header-actions"><Button :label="selectedClassLabel || 'Klasse auswählen'" icon-pos="right" outlined class="new-draft-button" aria-haspopup="menu" aria-controls="class-menu" :disabled="busy || !!jobId" @click="classMenu?.toggle($event)"><template #icon><PhCaretDown :size="14" weight="bold" aria-hidden="true" /></template></Button><Menu id="class-menu" ref="classMenu" :model="classItems" popup /><Button label="Vergangene Unterrichtsentwürfe" icon-pos="right" outlined class="new-draft-button" aria-haspopup="dialog" aria-controls="past-drafts-menu" :disabled="busy || !!jobId || !draftHistory.length" @click="pastDraftsMenu?.toggle($event)"><template #icon><PhCaretDown :size="14" weight="bold" aria-hidden="true" /></template></Button><Popover id="past-drafts-menu" ref="pastDraftsMenu"><PanelMenu :model="pastDraftItems" class="past-drafts-list" :style="{ width: 'min(380px, calc(100vw - 48px))', maxHeight: '60vh', overflowY: 'auto' }" /></Popover><Button label="Neuer Unterrichtsentwurf" class="new-draft-button new-draft-primary" :disabled="busy || !!jobId" @click="newLessonDraft" /></div><p v-if="syncLabel" class="header-sync" :class="{ 'sync-error': syncState === 'error' }" role="status">{{ syncLabel }}<Button v-if="syncState === 'error'" label="Erneut abgleichen" text size="small" @click="syncDrafts" /></p></div></div></header>
+      <header class="page-header"><div class="page-title-row"><div class="lesson-heading"><h1 class="lesson-title">{{ lessonTitle }}</h1><p v-if="lessonSubtitle" class="lesson-subtitle">{{ lessonSubtitle }}</p><p class="lesson-id">Stunden-ID <code>{{ activeDraftId }}</code><button type="button" class="lesson-id-copy" :aria-label="idCopied ? 'Stunden-ID kopiert' : 'Stunden-ID kopieren'" @click="copyDraftId">{{ idCopied ? 'Kopiert ✓' : 'Kopieren' }}</button></p></div><div class="header-side"><div class="header-actions"><Button :label="selectedClassLabel || 'Klasse auswählen'" icon-pos="right" outlined class="new-draft-button" aria-haspopup="menu" aria-controls="class-menu" :disabled="busy || !!jobId" @click="classMenu?.toggle($event)"><template #icon><PhCaretDown :size="14" weight="bold" aria-hidden="true" /></template></Button><Menu id="class-menu" ref="classMenu" :model="classItems" popup /><Button label="Vergangene Unterrichtsentwürfe" icon-pos="right" outlined class="new-draft-button" aria-haspopup="dialog" aria-controls="past-drafts-menu" :disabled="busy || !!jobId || !draftHistory.length" @click="pastDraftsMenu?.toggle($event)"><template #icon><PhCaretDown :size="14" weight="bold" aria-hidden="true" /></template></Button><Popover id="past-drafts-menu" ref="pastDraftsMenu"><PanelMenu :model="pastDraftItems" class="past-drafts-list" :style="{ width: 'min(380px, calc(100vw - 48px))', maxHeight: '60vh', overflowY: 'auto' }" /></Popover><Button label="Neuer Unterrichtsentwurf" class="new-draft-button new-draft-primary" :disabled="busy || !!jobId" @click="newLessonDraft" /></div><p v-if="syncLabel" class="header-sync" :class="{ 'sync-error': syncState === 'error' }" role="status">{{ syncLabel }}<Button v-if="syncState === 'error'" label="Erneut abgleichen" text size="small" @click="syncDrafts" /></p></div></div></header>
       <Message v-if="storageError" severity="warn" :closable="false">{{ storageError }}</Message>
       <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
       <div v-if="busy" class="job-status" role="status">{{ jobType === 'review' ? 'Codex prüft den aktuellen Unterrichtsentwurf aus den ausgewählten Sichtweisen …' : 'Codex bearbeitet deinen aktuellen Auftrag …' }}</div>
@@ -1023,6 +1055,11 @@ onBeforeUnmount(() => { disposed = true; clearTimeout(pollTimer); clearTimeout(p
 /* Neuer Unterrichtsentwurf: gefüllt, damit er sich von den anderen Buttons abhebt */
 .page-title-row .new-draft-primary, .page-title-row .new-draft-primary:not(:disabled):hover { background: var(--school-primary); border-color: var(--school-primary); color: #fff; }
 .page-title-row .new-draft-primary:not(:disabled):hover { background: color-mix(in srgb, var(--school-primary) 85%, #000); }
+.page-header p.lesson-id { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; font-size: 13px; color: #6b777b; }
+.lesson-id code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #3c494d; user-select: all; }
+.lesson-id-copy { padding: 2px 8px; border: 1px solid #c9d1d3; border-radius: 4px; background: #fff; color: var(--school-primary); font: inherit; font-size: 12.5px; cursor: pointer; }
+.lesson-id-copy:hover { border-color: var(--school-primary); }
+.lesson-id-copy:focus-visible { outline: 2px solid var(--school-primary); outline-offset: 2px; }
 .lesson-heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .page-header p.lesson-subtitle { margin: 0; font-size: clamp(17px, 1.5vw, 21px); line-height: 1.35; color: #526166; }
 .page-title-row h1.lesson-title { font-size: clamp(20px, 1.8vw, 26px); letter-spacing: -.01em; line-height: 1.3; }

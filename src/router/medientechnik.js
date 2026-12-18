@@ -103,6 +103,13 @@ export default [
     meta: { requiresAuth: false }
   },
   {
+    // Version 4 (Kopie von Version 3)
+    path: '/medientechnik/figma/weihnachtsbuch/plakat-v4',
+    name: 'medientechnik-figma-weihnachtsbuch-plakat-v4',
+    component: () => import('@/components/views/Medientechnik/WeihnachtsplakatDemoV4.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
     path: '/medientechnik/figma/plakatausstellung/:step([1-8])?',
     name: 'medientechnik-figma-plakatausstellung',
     component: () => import('@/components/views/Medientechnik/FigmaPlakatausstellung.vue'),

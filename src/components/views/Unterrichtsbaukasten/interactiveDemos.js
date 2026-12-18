@@ -63,5 +63,12 @@ export const interactiveDemos = [
     // Hochformat 9:16, schmaler Rahmen
     ratio: '9 / 16',
     width: '420px'
+  },
+  {
+    title: 'Weihnachtsplakat: Mix-and-Match-Animation – Version 4',
+    url: '/medientechnik/figma/weihnachtsbuch/plakat-v4',
+    description: 'Animiertes Querformat-Plakat (5:2). Links stehen Titel und Fußzeile, rechts läuft die Animation: Kopf, Körper und Beine der Weihnachtskreaturen wechseln und fahren seitlich ein. Die Figuren bewegen sich nur mit den Animationen, die die Schülerinnen und Schüler selbst in ihren SVG-Dateien angelegt haben. Unter jedem Teil steht der Name der Person, die es gestaltet hat.',
+    // Querformat 5:2
+    ratio: '5 / 2'
   }
 ]

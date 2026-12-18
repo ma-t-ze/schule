@@ -12,17 +12,28 @@ const error = ref('')
 const container = ref(null)
 const scale = ref(1)
 
-// Eine Handlung pro Schritt; html = Text mit Hervorhebungen
+// Schritte: text = Einleitung (HTML mit Hervorhebungen), items = Teilschritte als Aufzählung
 const steps = [
-  'Öffne die Vorlage <strong>Fliesen.fig</strong> in Figma.',
-  'Baue die Fliesen wie vorgezeigt nach: Markiere die Elemente in der <strong>Vorlage</strong> und kopiere sie (Cmd&nbsp;+&nbsp;C). Klicke den Frame <strong>Konstruktion</strong> an und füge sie dort ein (Cmd&nbsp;+&nbsp;V). Markiere zwei Formen und wende die passende boolesche Operation an. Die booleschen Operationen findest du rechts oben im Eigenschaften-Panel. Setze das fertige Element in das Feld <strong>Ergebnis</strong>.',
-  'Erstelle auf dem Schreibtisch einen Ordner mit dem Namen <strong>Vorname_Nachname_Fliesen</strong>, zum Beispiel „Lena_Schmidt_Fliesen“.',
-  'Exportiere deine fertigen Fliesen als <strong>SVG</strong>: Fliese markieren, rechts unter „Export“ auf <strong>+</strong> klicken, <strong>SVG</strong> wählen und auf „Export“ klicken. Speichere die SVG-Datei in deinem Ordner.',
-  'Lade den Ordner auf <strong>Teams</strong> hoch.'
+  { text: 'Öffne die Vorlage <strong>Fliesen.fig</strong> in Figma und baue die Fliese wie folgt nach:', items: [
+    'Markiere die Elemente in der <strong>Vorlage</strong> und kopiere sie (Cmd&nbsp;+&nbsp;C).',
+    'Klicke den Frame <strong>Konstruktion</strong> an und füge sie dort ein (Cmd&nbsp;+&nbsp;V).',
+    'Markiere zwei Formen: Halte Shift gedrückt und klicke beide an, oder ziehe mit der Maus einen Auswahlrahmen um beide.',
+    'Wende dann die passende boolesche Operation an. Die booleschen Operationen findest du rechts oben im Eigenschaften-Panel.',
+    'Setze das fertige Element in den Frame <strong>Ergebnis</strong>.'
+  ] },
+  { text: 'Exportiere deine fertigen Fliesen als <strong>SVG</strong>:', items: [
+    'Erstelle auf dem Schreibtisch einen Ordner mit dem Namen <strong>Vorname_Nachname</strong>, zum Beispiel „Lena_Schmidt“.',
+    'Markiere den Frame <strong>Ergebnis</strong>.',
+    'Klicke im Eigenschaften-Panel ganz unten bei „Export“ auf <strong>+</strong>. Wähle <strong>SVG</strong> und klicke auf „Export“.',
+    'Speichere die SVG-Datei in deinem Ordner.'
+  ] },
+  { text: 'Lade den Ordner auf <strong>Teams</strong> in den Ordner <strong>Heckel&nbsp;→ Marrakesch&nbsp;Forms&nbsp;→ Abgabe&nbsp;Fliesen</strong> hoch.' }
 ]
 const letter = index => 'abcdefgh'[index]
 // Schritte mit einem Haken pro Fliese statt einem eigenen Kästchen (Index → Text hinter „Fliese n“)
-const tileChecks = { 1: 'als Vektorgrafik umgesetzt', 3: 'exportiert' }
+const tileChecks = { 0: 'Umgesetzt', 1: 'Exportiert' }
+// Nur das Hochladen (c) hat ein eigenes Kästchen; a) und b) werden pro Fliese abgehakt
+const ownBox = index => index === 2
 
 let observer
 onMounted(() => {
@@ -79,21 +90,23 @@ async function downloadPdf() {
                 <span class="number">01</span>
                 <div>
                   <h3>Arbeitsauftrag</h3>
-                  <p class="lead">Deine <strong>Aufgabe</strong> ist es jetzt, die Fliesen in Figma mit booleschen Operationen als Vektorgrafik <strong>umzusetzen</strong> und als SVG abzugeben. Arbeite die Schritte der Reihe nach ab. Hake jeden Schritt ab, sobald du ihn erledigt hast.</p>
+                  <p class="lead">Baue mindestens <strong>Fliese 1</strong> in Figma mit booleschen Operationen nach und gib sie als SVG ab. Wenn du schneller bist, baue auch Fliese 2 bis 4 nach (*). Hake jeden Schritt ab, sobald du ihn erledigt hast.</p>
                   <ul class="checklist">
-                    <li v-for="(step, index) in steps" :key="step">
-                      <!-- b) und d) haben kein eigenes Kästchen: abgehakt wird pro Fliese darunter; Platzhalter hält den Text bündig -->
-                      <span :class="tileChecks[index] ? 'box-spacer' : 'box'" :role="tileChecks[index] ? undefined : 'img'" :aria-label="tileChecks[index] ? undefined : 'Kästchen zum Abhaken'" />
+                    <li v-for="(step, index) in steps" :key="step.text">
+                      <!-- Schritte ohne eigenes Kästchen stehen bündig links; nur c) hat ein Kästchen davor -->
+                      <span v-if="ownBox(index)" class="box" role="img" aria-label="Kästchen zum Abhaken" />
                       <div class="step">
-                        <p><span class="letter">{{ letter(index) }})</span> <span v-html="step" /></p>
-                        <!-- unter b): Bildschirmfoto der Vorlage in Figma (Fliese 1, Vorlage, Konstruktion, Ergebnis) -->
-                        <img v-if="index === 1" class="screenshot" src="/material/3bkgd1-1-met/fliesen-nachzeichnen/fliese-1-vorlage-konstruktion-ergebnis.png" alt="Die Vorlage in Figma für Fliese 1: links das Foto der Fliese, daneben die Kopiervorlage mit einem hellblauen Quadrat und einem dunkelblauen, auf der Spitze stehenden Quadrat, dann je ein leerer Rahmen für die Konstruktion und für das Ergebnis." />
-                        <!-- unter b) und d): Teilhaken für jede einzelne Fliese. Fliese 1 ist Pflicht, Fliese 2–4 sind Zusatz „Für Schnelle *“ -->
-                        <ul v-if="tileChecks[index]" class="tile-checks">
-                          <li><span class="box" role="img" aria-label="Kästchen zum Abhaken" />Fliese 1 {{ tileChecks[index] }}</li>
-                          <li class="extra-label">Für Schnelle *</li>
-                          <li v-for="tile in [2, 3, 4]" :key="tile"><span class="box" role="img" aria-label="Kästchen zum Abhaken" />Fliese {{ tile }} {{ tileChecks[index] }} *</li>
-                        </ul>
+                        <p><span class="letter">{{ letter(index) }})</span> <span v-html="step.text" /></p>
+                        <ul v-if="step.items" class="substeps"><li v-for="item in step.items" :key="item" v-html="item" /></ul>
+                        <!-- unter a): Bildschirmfoto aus Figma (Vorlage, Konstruktion, Ergebnis und Menü der booleschen Operationen) -->
+                        <img v-if="index === 0" class="screenshot" src="/material/3bkgd1-1-met/fliesen-nachzeichnen/fliese-1-vorlage-konstruktion-ergebnis.png" alt="Figma-Bildschirmfoto zu Fliese 1: links das Foto der Fliese, daneben die Frames Vorlage, Konstruktion und Ergebnis. In der Konstruktion sind zwei Quadrate markiert; rechts oben im Eigenschaften-Panel ist das Menü der booleschen Operationen geöffnet (Einschließen, Subtrahieren, Schneiden, Ausschließen, Reduzieren)." />
+                        <!-- unter a) und b): Teilhaken pro Fliese in einer Zeile. Fliese 1 ist Pflicht, Fliese 2–4 sind Zusatz „Für Schnelle *“ -->
+                        <div v-if="tileChecks[index]" class="tile-checks">
+                          <span class="tile-label">{{ tileChecks[index] }}:</span>
+                          <span class="tile"><span class="box" role="img" aria-label="Kästchen zum Abhaken" />Fliese 1</span>
+                          <span class="extra-label">Für Schnelle *</span>
+                          <span v-for="tile in [2, 3, 4]" :key="tile" class="tile"><span class="box" role="img" aria-label="Kästchen zum Abhaken" />Fliese {{ tile }} *</span>
+                        </div>
                       </div>
                     </li>
                   </ul>
@@ -132,17 +145,21 @@ h1 { font-size: 28px; font-weight: 500; margin: 24px 0; }
 .lead { margin-bottom: 4mm !important; }
 /* Checkliste: Kästchen links, eine Handlung pro Zeile, mit Trennlinie */
 .checklist { list-style: none; margin: 0; padding: 0; }
-.checklist li { display: flex; align-items: flex-start; gap: 12px; padding: 3mm 0; }
+.checklist li { display: flex; align-items: flex-start; gap: 12px; padding: 2mm 0; }
 .checklist p { font-size: 13px; line-height: 1.45; }
 .step { flex: 1; min-width: 0; }
-/* Teilhaken unter b): vier Fliesen untereinander */
-.tile-checks { list-style: none; display: grid; gap: 2mm; margin: 3mm 0 0; padding: 0; font-size: 13px; line-height: 1.45; }
-.checklist .tile-checks li { display: flex; align-items: center; gap: 12px; padding: 0; }
+/* Teilhaken unter a) und b): vier Fliesen in einer Zeile */
+.tile-checks { display: flex; flex-wrap: wrap; align-items: center; column-gap: 5mm; row-gap: 1mm; margin: 2.5mm 0 0; font-size: 13px; line-height: 1.45; }
+.tile-checks .tile { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .tile-checks .box { margin-top: 0; }
-.checklist .tile-checks li.extra-label { margin-top: 1.5mm; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: #5b686b; }
-.box-spacer { flex-shrink: 0; width: 18px; }
-.screenshot { display: block; width: 62%; height: auto; margin-top: 3mm; border: 1px solid #d3dad6; box-sizing: border-box; }
+.tile-checks .tile-label { font-weight: 600; }
+/* Zusatz für Schnelle: mit Abstand von Fliese 1 abgesetzt, davor die Bezeichnung */
+.tile-checks .extra-label { margin-left: 9mm; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: #5b686b; white-space: nowrap; }
+.screenshot { display: block; width: 78%; height: auto; margin-top: 3mm; border: 1px solid #d3dad6; box-sizing: border-box; }
 .letter { font-weight: 600; }
+/* Teilschritte als Aufzählung; die allgemeine Regel für .checklist li (Kästchen-Zeile) wird hier aufgehoben */
+.checklist .substeps { list-style: disc; margin: 1.5mm 0 0; padding-left: 5mm; }
+.checklist .substeps li { display: list-item; padding: 0 0 .8mm; }
 .box { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; box-sizing: border-box; border: 1.5px solid #202d32; border-radius: 3px; }
 .worksheet-footer { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid #d3dad6; font-size: 10px; }
 @media (max-width: 700px) { .design-template-page { padding: 16px; } }
@@ -151,6 +168,7 @@ h1 { font-size: 28px; font-weight: 500; margin: 24px 0; }
   .design-template-page { padding: 0; }
   .papers { margin: 0; }
   .paper-frame { height: auto !important; margin: 0; break-after: page; }
+  .paper-frame:last-child { break-after: auto; }
   .a4-paper { transform: none !important; box-shadow: none; }
 }
 </style>

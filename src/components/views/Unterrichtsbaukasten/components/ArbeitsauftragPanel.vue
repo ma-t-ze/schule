@@ -1,14 +1,14 @@
 <script setup>
 // Sparte „Arbeitsauftrag“ als Register: erster Reiter Designvorlage A4 der Klasse, dann je ein Reiter pro Arbeitsauftrag der Stunde.
-// Zur Stunde gehört ein Arbeitsauftrag, wenn er ihr zugeordnet wurde (assigned, im Entwurf gespeichert)
-// oder wenn sein Feld lesson in assignmentClasses.js zum Stundentitel passt.
+// Zur Stunde gehört ein Arbeitsauftrag, wenn er ihr zugeordnet wurde (assigned, im Entwurf gespeichert, an die
+// Entwurfs-ID gebunden). Feste Zuordnungen aus assignmentClasses.js (lessonIds) übernimmt der Baukasten in diese Liste.
 // Die Klasse kommt aus dem Seitenkopf; der gewählte Reiter wird pro Entwurf gespeichert.
 import { computed, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Panel from 'primevue/panel'
 import Select from 'primevue/select'
 import { PhX } from '@phosphor-icons/vue'
-import { assignmentDocuments, belongsToLesson, a4Template } from '../../Arbeitsauftraege/assignmentClasses.js'
+import { assignmentDocuments, a4Template } from '../../Arbeitsauftraege/assignmentClasses.js'
 import { classes as plannedClasses } from '../planning.js'
 import { loadAssignmentSelection, saveAssignmentSelection } from '../assignmentSelection.js'
 
@@ -18,13 +18,13 @@ const className = computed(() => plannedClasses.find(item => item.id === props.c
 const template = computed(() => className.value ? a4Template(className.value) : null)
 // Arbeitsaufträge der Klasse ohne die Designvorlage A4
 const classDocuments = computed(() => className.value ? assignmentDocuments(className.value).filter(item => item.title !== 'Designvorlage A4') : [])
-const documents = computed(() => classDocuments.value.filter(item => belongsToLesson(item, props.lessonTitle) || props.assigned.includes(item.url)))
+const documents = computed(() => classDocuments.value.filter(item => props.assigned.includes(item.url)))
 // Gestaltungsvorlage für alle Arbeitsblätter: „Wissenssicherung: Text und Kontur“ (3BKGD1/1 MET), für jede Klasse sichtbar
 const designTemplate = { title: 'Designvorlage', url: '/3bkgd1-1-met/text-und-kontur' }
 // Reiter: Designvorlage A4, Designvorlage (Arbeitsblatt-Vorlage), dann die Arbeitsaufträge der Stunde
 const tabs = computed(() => [...(template.value ? [{ ...template.value, title: 'Designvorlage A4' }] : []), designTemplate, ...documents.value.filter(item => item.url !== designTemplate.url)])
-// Zuordnen lassen sich nur Arbeitsaufträge, die nicht fest zu einer anderen Stunde gehören (ohne Feld lesson).
-const available = computed(() => classDocuments.value.filter(item => !item.lesson && !documents.value.includes(item)))
+// Zuordnen lässt sich jeder Arbeitsauftrag der Klasse, der noch nicht zur Stunde gehört.
+const available = computed(() => classDocuments.value.filter(item => !documents.value.includes(item)))
 
 const documentUrl = ref('')
 let restoring = false
@@ -59,7 +59,7 @@ function unassign(item) {
       <div class="assignment-tabs" role="tablist" aria-label="Designvorlage und Arbeitsaufträge der Stunde">
         <div v-for="item in tabs" :key="item.url" class="assignment-tab" :class="{ active: item.url === documentUrl }">
           <button type="button" role="tab" class="assignment-tab-label" :aria-selected="item.url === documentUrl" @click="documentUrl = item.url">{{ item.title }}</button>
-          <button v-if="assigned.includes(item.url) && !belongsToLesson(item, lessonTitle)" type="button" class="assignment-tab-delete" :aria-label="`${item.title} aus dieser Stunde entfernen`" :title="`${item.title} aus dieser Stunde entfernen`" @click="unassign(item)"><PhX :size="14" weight="bold" /></button>
+          <button v-if="assigned.includes(item.url)" type="button" class="assignment-tab-delete" :aria-label="`${item.title} aus dieser Stunde entfernen`" :title="`${item.title} aus dieser Stunde entfernen`" @click="unassign(item)"><PhX :size="14" weight="bold" /></button>
         </div>
       </div>
       <div class="assignment-tools">

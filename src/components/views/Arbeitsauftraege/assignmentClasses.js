@@ -1,5 +1,9 @@
 // Klassen mit ihren Arbeitsaufträgen, Klassenarbeiten und Designvorlagen.
 // Genutzt von der Seite „Arbeitsaufträge“ und vom Unterrichtsbaukasten (Sparte Arbeitsauftrag).
+// Feste Zuordnung zu einer Stunde: lessonIds: ['<Stunden-ID>'] (die ID steht im Unterrichtsbaukasten unter dem Titel
+// und ändert sich nie). Der Baukasten übernimmt sie einmalig in die Arbeitsaufträge des Entwurfs.
+// Das alte Feld lesson (Vergleich mit dem Stundentitel) wird nur noch einmal je Entwurf ausgewertet, damit bestehende
+// Stunden ihre Arbeitsblätter behalten; für neue Zuordnungen nicht mehr verwenden.
 export const classes = [
   { name: '3BKGD1/1 MET', items: [
     { title: 'Designvorlage Klassenarbeit', url: '/designvorlagen/klassenarbeiten/3bkgd1-1-met', type: 'worksheet' },
@@ -8,10 +12,10 @@ export const classes = [
     { title: 'Bewertungsbogen Klassenarbeit 01', url: '/3bkgd1-1-met/bewertungsbogen-klassenarbeit-01', type: 'worksheet' },
     { title: 'Buchstaben verformen', url: '/3bkgd1-1-met/buchstaben-verformen', type: 'worksheet', lesson: 'Vom Schriftzug zur Vektorkontur' },
     { title: 'Wissenssicherung: Text und Kontur', url: '/3bkgd1-1-met/text-und-kontur', type: 'worksheet', lesson: 'Vom Schriftzug zur Vektorkontur' },
-    { title: 'Boolesche Operationen', url: '/3bkgd1-1-met/boolesche-operationen', type: 'worksheet', lesson: 'Boolesche Operationen' },
+    { title: 'Boolesche Operationen', url: '/3bkgd1-1-met/boolesche-operationen', type: 'worksheet' },
     { title: 'Boolesche Operationen in Figma', url: '/3bkgd1-1-met/boolesche-operationen-figma', type: 'worksheet' },
     { title: 'Boolesche Operationen Farbe', url: '/3bkgd1-1-met/boolesche-operationen-farbe', type: 'worksheet', lesson: 'ein neues Werkzeug' },
-    { title: 'Fliesen in Figma nachbauen', url: '/3bkgd1-1-met/fliesen-nachzeichnen', type: 'worksheet', lesson: 'ein neues Werkzeug' },
+    { title: 'Fliesen in Figma nachbauen', url: '/3bkgd1-1-met/fliesen-nachzeichnen', type: 'worksheet', lesson: ['ein neues Werkzeug', 'Boolesche Operationen in Figma'] },
     { title: 'Fliesen in Figma umsetzen', url: '/3bkgd1-1-met/fliesen-in-figma', type: 'worksheet', lesson: 'ein neues Werkzeug' },
     { title: 'Figma entdecken', url: '/3bkgd1-1-met/figma-entdecken', type: 'worksheet', lesson: 'Figma entdecken' },
     { title: 'Kahoot Farbmischsysteme und Programme BKGD', url: '/kahoot-farbmischsysteme-programme-bkgd', type: 'app' },
@@ -82,9 +86,11 @@ export function assignmentDocuments(name) {
 const normalize = text => String(text || '').toLowerCase().replace(/[–—-]/g, ' ').replace(/\s+/g, ' ').trim()
 // Gehört ein Arbeitsauftrag zur Stunde? Der Stundentitel entspricht dem Feld lesson oder enthält es
 // (z. B. lesson „Boolesche Operationen“ für „Boolesche Operationen – wie aus zwei Formen …“).
+// lesson kann auch eine Liste sein, wenn ein Arbeitsauftrag zu mehreren Stunden gehört.
 export function belongsToLesson(item, title) {
-  const lesson = normalize(item?.lesson), wanted = normalize(title)
-  return Boolean(lesson && wanted) && (wanted === lesson || wanted.includes(lesson))
+  const wanted = normalize(title)
+  const lessons = (Array.isArray(item?.lesson) ? item.lesson : [item?.lesson]).map(normalize).filter(Boolean)
+  return Boolean(wanted) && lessons.some(lesson => wanted === lesson || wanted.includes(lesson))
 }
 export function lessonDocument(title) {
   if (!normalize(title)) return null

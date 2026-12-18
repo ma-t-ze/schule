@@ -53,6 +53,12 @@ export default [
     meta: { requiresAuth: false }
   },
   {
+    path: '/3tgg2/web-app-gestalten/app-in-figma-gestalten',
+    name: '3tgg2-app-in-figma-gestalten',
+    component: () => import('@/components/views/TGG2/AppInFigmaGestalten.vue'),
+    meta: { requiresAuth: false }
+  },
+  {
     path: '/3tgg2/entwicklung-einer-app-design-thinking',
     name: '3tgg2-design-thinking',
     component: () => import('@/components/views/TGG2/DesignThinking.vue'),
